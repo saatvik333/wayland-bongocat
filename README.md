@@ -1,61 +1,100 @@
-# Bongo Cat Wayland Overlay
+<div align="center">
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
-[![Version](https://img.shields.io/badge/version-2.2.0-blue.svg)](https://github.com/saatvik333/wayland-bongocat/releases)
+# Bongo Cat for Wayland
 
-A Wayland overlay with a bongo cat that plays along with your keyboard.
+A bongo cat that lives on your screen edge and drums along as you type, click
+and play.
 
-![Demo](assets/demo.gif)
+[![CI](https://github.com/saatvik333/wayland-bongocat/actions/workflows/ci.yml/badge.svg)](https://github.com/saatvik333/wayland-bongocat/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/saatvik333/wayland-bongocat)](https://github.com/saatvik333/wayland-bongocat/releases)
+[![AUR](https://img.shields.io/aur/version/bongocat)](https://aur.archlinux.org/packages/bongocat)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-- Reacts to every keyboard instantly, including keyboards plugged in later
-- Follows the focused monitor, or stays on the monitors you name
-- Hides under fullscreen windows
-- Idle and scheduled sleep
-- SVG artwork, sharp at any size and scale
-- Live configuration reload
+![Bongo cat drumming to key presses, sweating through a typing frenzy, then playing the heart, sparkle, surprise and cheer emotes](assets/demo.gif)
 
-Requires a compositor with `wlr-layer-shell` (Sway, Hyprland, Niri, river,
-Wayfire and others).
+</div>
 
-## Quick Start
+## Features
+
+- **Plays along with every input.** Each keyboard drives the paws as soon as
+  you plug it in. Mice and gamepads can join in too. The left half of the
+  keyboard plays the left paw, and a held key keeps its paw down.
+- **Has a life of its own.** When you stop typing, the cat blinks, twitches
+  an ear and yawns. Type fast enough and it sweats. It can also fall asleep
+  after a while without input, or on a schedule you set.
+- **Takes cues from scripts.** Send hearts, sparkles, surprise or cheer from a
+  keybind or chat command. Status bars and stream overlays can follow the cat
+  through a JSON status stream.
+- **Stays out of the way.** The cat follows your focused monitor and hides
+  under fullscreen windows. It's event-driven, so nothing polls in the
+  background.
+- **Fits your look.** Recolor the cat and the bar, change size and position
+  per monitor, or swap in your own SVG skin. The art stays sharp at any size
+  and scale.
+- **Respects your privacy.** Key codes never leave the small input helper and
+  never appear in logs.
+
+Bongo Cat needs a compositor with `wlr-layer-shell`, such as Sway, Hyprland,
+Niri, river or Wayfire. GNOME doesn't support this protocol.
+
+## Install
+
+**Arch Linux** ([AUR](https://aur.archlinux.org/packages/bongocat)):
 
 ```bash
-# Arch Linux
 yay -S bongocat
+```
 
-# From source
+**Nix:**
+
+```bash
+nix run github:saatvik333/wayland-bongocat
+```
+
+NixOS and Home Manager modules are documented in
+[nix/NIXOS.md](nix/NIXOS.md).
+
+**From source** (needs `wayland-client`, `make` and a C23 compiler):
+
+```bash
 git clone https://github.com/saatvik333/wayland-bongocat.git
 cd wayland-bongocat && make && sudo make install
 ```
 
-Reading keyboards needs access to `/dev/input`:
+Bongo Cat reads input devices from `/dev/input`, so your user must be in the
+`input` group:
 
 ```bash
-sudo usermod -a -G input $USER   # then log out and back in
+sudo usermod -aG input "$USER"   # then log out and back in
 ```
 
-Run it:
+## Quick start
 
 ```bash
-bongocat --watch-config
+bongocat --doctor         # check configuration, devices and compositor support
+bongocat --watch-config   # run it and reload when the configuration changes
 ```
 
-Every keyboard is used by default; `input_sources=keyboard,mouse,gamepad` adds
-mouse buttons and gamepads. Touchpads count as mice, but only physical clicks
-play a paw: tap-to-click is synthesized by the compositor and never reaches
-the device. `bongocat --list-devices` shows each input device,
-marks keyboards, mice and gamepads, and prints `keyboard_name=` and
-`keyboard_device=` lines you can paste into the configuration to pick specific
-ones.
-`bongocat --doctor` checks the configuration, device access and compositor
-support at once.
+To start the cat when you log in, add it to your compositor's startup
+commands:
+
+| Compositor | Configuration line                                |
+| ---------- | ------------------------------------------------- |
+| Niri       | `spawn-at-startup "bongocat" "--watch-config"`    |
+| Hyprland   | `exec-once = bongocat --watch-config`             |
+| Sway       | `exec bongocat --watch-config`                    |
+
+On NixOS, set `programs.wayland-bongocat.autostart = true` instead.
 
 ## Configuration
 
-The configuration is read from `$XDG_CONFIG_HOME/bongocat/bongocat.conf`,
-`~/.config/bongocat/bongocat.conf` or `./bongocat.conf`, or from `-c FILE`.
-Every setting is optional; [`bongocat.conf.example`](bongocat.conf.example)
-documents each one. For example, a large cat at the bottom of the screen:
+Bongo Cat reads `$XDG_CONFIG_HOME/bongocat/bongocat.conf`,
+`~/.config/bongocat/bongocat.conf` or `./bongocat.conf`, or the file you pass
+with `-c FILE`. Every setting is optional, and
+[`bongocat.conf.example`](bongocat.conf.example) documents each one.
+
+For example, this puts a large cat on a transparent bar at the bottom of the
+screen:
 
 ```ini
 cat_height=110
@@ -65,6 +104,8 @@ overlay_position=bottom
 cat_x_offset=0
 cat_y_offset=0
 ```
+
+### Appearance
 
 | Setting                   | Values                        | Default   | Description                                   |
 | ------------------------- | ----------------------------- | --------- | --------------------------------------------- |
@@ -83,40 +124,64 @@ cat_y_offset=0
 | `cat_outline_color`       | `#RRGGBB`                     | `#000000` | Replaces the outline black                    |
 | `cat_accent_color`        | `#RRGGBB`                     | `#f0abab` | Replaces the pink of paw pads and hearts      |
 | `cat_impact_color`        | `#RRGGBB`                     | `#db3636` | Replaces the red of impact lines              |
-| `monitor`                 | comma-separated names         | automatic | Monitors to show the cat on                   |
-| `follow_active_monitor`   | 0/1                           | 1         | In automatic mode, follow the focused monitor |
-| `keyboard_device`         | path in `/dev/input/`         | all       | Device to read; repeatable                    |
-| `keyboard_name`           | text                          | all       | Read devices whose name contains it; repeatable |
-| `input_sources`           | keyboard,mouse,gamepad        | keyboard  | Devices whose keys and buttons play the paws  |
-| `fps`                     | 1-120                         | 60        | Maximum frame changes per second              |
-| `keypress_duration`       | 10-5000 ms                    | 100       | Minimum time a paw stays down; held keys keep it down |
-| `enable_hand_mapping`     | 0/1                           | 1         | Left keyboard half, left mouse buttons and the gamepad's left side play the left paw; 0 picks a random paw and ignores holds |
-| `idle_frame`              | 0-4                           | 0         | Frame shown while idle                        |
-| `skin_dir`                | absolute or `~/` path         | built-in  | Directory of replacement artwork; see Skins   |
-| `idle_animation_interval` | 0-3600 s                      | 20        | Average time between blinks, ear twitches and yawns while idle; 0 disables |
-| `frenzy_threshold`        | 0-100                         | 10        | Presses within a second that make the cat sweat and squint; 0 disables |
-| `idle_sleep_timeout`      | 0-3600 s                      | 0         | Sleep after this long without input; 0 disables |
-| `enable_scheduled_sleep`  | 0/1                           | 0         | Sleep between `sleep_begin` and `sleep_end`   |
-| `sleep_begin`, `sleep_end`| HH:MM                         | 00:00     | Daily sleep window; may cross midnight        |
-| `enable_debug`            | 0/1                           | 0         | Debug logging (never logs keys)               |
+| `skin_dir`                | absolute or `~/` path         | built-in  | Directory of replacement artwork; see [Skins](#skins) |
+
+### Monitors and input
+
+| Setting                   | Values                 | Default   | Description                                   |
+| ------------------------- | ---------------------- | --------- | --------------------------------------------- |
+| `monitor`                 | comma-separated names  | automatic | Monitors to show the cat on                   |
+| `follow_active_monitor`   | 0/1                    | 1         | In automatic mode, follow the focused monitor |
+| `input_sources`           | keyboard,mouse,gamepad | keyboard  | Devices whose keys and buttons play the paws  |
+| `keyboard_device`         | path in `/dev/input/`  | all       | Device to read; repeatable                    |
+| `keyboard_name`           | text                   | all       | Read devices whose name contains it; repeatable |
+| `enable_hand_mapping`     | 0/1                    | 1         | Left keyboard half, left mouse buttons and the gamepad's left side play the left paw; 0 picks a random paw and ignores holds |
+
+### Behavior
+
+| Setting                   | Values       | Default | Description                                   |
+| ------------------------- | ------------ | ------- | --------------------------------------------- |
+| `fps`                     | 1-120        | 60      | Maximum frame changes per second              |
+| `keypress_duration`       | 10-5000 ms   | 100     | Minimum time a paw stays down; held keys keep it down |
+| `idle_frame`              | 0-4          | 0       | Frame shown while idle                        |
+| `idle_animation_interval` | 0-3600 s     | 20      | Average time between blinks, ear twitches and yawns while idle; 0 disables |
+| `frenzy_threshold`        | 0-100        | 10      | Presses within a second that make the cat sweat and squint; 0 disables |
+| `idle_sleep_timeout`      | 0-3600 s     | 0       | Sleep after this long without input; 0 disables |
+| `enable_scheduled_sleep`  | 0/1          | 0       | Sleep between `sleep_begin` and `sleep_end`   |
+| `sleep_begin`, `sleep_end`| HH:MM        | 00:00   | Daily sleep window; may cross midnight        |
+| `enable_debug`            | 0/1          | 0       | Debug logging (never logs keys)               |
+
+### Choosing input devices
+
+Bongo Cat reads every keyboard by default. Add
+`input_sources=keyboard,mouse,gamepad` to let mouse buttons and gamepads play
+too. Touchpads count as mice, but only physical clicks play a paw, because the
+compositor synthesizes tap-to-click and it never reaches the device.
+
+`bongocat --list-devices` lists each input device and marks keyboards, mice
+and gamepads. For each one it prints `keyboard_name=` and `keyboard_device=`
+lines that you can paste into the configuration to use only those devices.
 
 ### Monitors
 
-Without `monitor=`, one cat follows the focused monitor. Focus comes from the
-`wlr-foreign-toplevel-management` protocol, or on Niri from its event stream,
-which also reports monitors showing an empty workspace. Without focus
-information the cat stays where it is. `follow_active_monitor=0` keeps it on
-the first monitor instead. `monitor=eDP-1,HDMI-A-1` or `--monitor eDP-1` shows
-a cat on each named monitor, waiting for disconnected ones. Find names with
-`bongocat --list-monitors`.
+Without `monitor=`, one cat follows the focused monitor. Bongo Cat gets focus
+from the `wlr-foreign-toplevel-management` protocol, or on Niri from its event
+stream, which also reports monitors showing an empty workspace. Without focus
+information the cat stays where it is, and `follow_active_monitor=0` keeps it
+on the first monitor.
 
-`[monitor:NAME]` sections override the appearance settings, from `cat_height`
-to `cat_impact_color` in the table, for one monitor. `[global]` returns
+`monitor=eDP-1,HDMI-A-1` or `--monitor eDP-1` shows a cat on each named
+monitor and waits for any that are disconnected. `bongocat --list-monitors`
+lists the names.
+
+A `[monitor:NAME]` section overrides the appearance settings, from
+`cat_height` to `cat_impact_color`, for one monitor. `[global]` switches back
 to global settings:
 
 ```ini
 monitor=eDP-1,HDMI-A-1
 cat_height=40
+
 [monitor:HDMI-A-1]
 cat_height=60
 mirror_x=1
@@ -125,32 +190,67 @@ mirror_x=1
 ### Fullscreen
 
 A cat hides while the window most recently focused on its monitor is
-fullscreen, even when focus moves to another monitor. Switching that monitor
-to an empty workspace shows it again; Niri reports where the empty workspace
-is, other compositors are assumed to switch the monitor that had focus. The
-`overlay` layer and `disable_fullscreen_hide=1` always stay visible.
+fullscreen, even after focus moves to another monitor. Switching that monitor
+to an empty workspace shows the cat again. Niri reports where the empty
+workspace is; on other compositors, Bongo Cat assumes the switch happened on
+the monitor that had focus. A cat on the `overlay` layer, or with
+`disable_fullscreen_hide=1`, always stays visible.
 
 ### Skins
 
-`skin_dir=~/.config/bongocat/skin` replaces the artwork with SVG files of the
-same names as [`assets/svg/`](assets/svg/). The five poses
-(`bongo-both-up.svg`, `bongo-left-down.svg`, `bongo-right-down.svg`,
-`bongo-both-down.svg`, `bongo-sleeping.svg`) are required; faces, effects and
-the ear twitch are optional and simply not drawn when missing. Every file must
-have the size of `bongo-both-up.svg` and stay under 1 MiB; faces and effects
-are drawn over the pose in the same coordinates. The colors white, black,
-`#f0abab` and `#db3636` follow the color settings. `bongocat --check-config`
-validates the skin, and `--reload` re-reads it; a broken skin at startup falls
-back to the built-in cat.
+`skin_dir=~/.config/bongocat/skin` replaces the artwork with SVG files named
+like those in [`assets/svg/`](assets/svg/):
+
+- The five poses are required: `bongo-both-up.svg`, `bongo-left-down.svg`,
+  `bongo-right-down.svg`, `bongo-both-down.svg` and `bongo-sleeping.svg`.
+- Faces, effects and the ear twitch are optional. Missing ones aren't drawn.
+- Every file must be the same size as `bongo-both-up.svg` and under 1 MiB.
+  Faces and effects are drawn over the pose in the same coordinates.
+- White, black, `#f0abab` and `#db3636` follow the color settings.
+
+`bongocat --check-config` validates the skin, and `bongocat --reload` reloads
+it. If the skin is broken at startup, the built-in cat is used instead.
 
 ### Reloading
 
-With `--watch-config`, saving the file reloads it, including atomic
-replacements and symlink changes; `bongocat --reload` does the same on demand.
-Startup skips invalid lines with a warning. Reloads and `--check-config` are
-strict: any invalid line keeps the running configuration.
+With `--watch-config`, saving the file reloads it. This includes editors that
+save by replacing the file and symlinks that change targets.
+`bongocat --reload` does the same on demand. At startup, invalid lines are
+skipped with a warning. Reloads and `--check-config` are strict, so a single
+invalid line keeps the running configuration.
 
-## Command Line
+## Scripting
+
+Bind emotes and taps to keys, chat commands or anything else that can run a
+command:
+
+```bash
+bongocat --emote heart    # heart, sparkle, surprise or cheer
+bongocat --tap both       # left, right or both
+```
+
+While the cat is paused or in scheduled sleep, these commands reply
+`ignored: paused` or `ignored: asleep` and still exit successfully, so a
+binding never fails.
+
+`--status` prints the cat's state as one JSON object. `--subscribe` prints it
+again, one line per change, until the cat stops, which makes it useful for
+status bars and stream overlays:
+
+```json
+{"pid":123,"hidden":false,"paused":false,"sleeping":false,"input":"connected",
+ "devices":2,"config":"/home/me/.config/bongocat/bongocat.conf",
+ "monitors":[{"name":"DP-1","visible":true}],"emote":null,"frenzy":false}
+```
+
+`config` is `null` when the cat runs on defaults, and `sleeping` covers both
+scheduled and idle sleep.
+
+Only one cat runs per user. Control commands reach it through a socket in
+`$XDG_RUNTIME_DIR` that only the same user can use. Hidden and paused states
+reset when the cat restarts.
+
+## Command line
 
 ```
 bongocat [OPTIONS]
@@ -173,50 +273,40 @@ bongocat [OPTIONS]
   -v, --version        Show version
 ```
 
-Only one cat runs per user. Control commands talk to it over a socket in
-`$XDG_RUNTIME_DIR` that only the same user can use; hidden and paused states
-reset when it restarts.
-
-`--status` prints one JSON object, and `--subscribe` prints it again as one
-line per change until the cat stops, for status bars and stream overlays:
-
-```json
-{"pid":123,"hidden":false,"paused":false,"sleeping":false,"input":"connected",
- "devices":2,"config":"/home/me/.config/bongocat/bongocat.conf",
- "monitors":[{"name":"DP-1","visible":true}],"emote":null,"frenzy":false}
-```
-
-`config` is `null` on defaults; `sleeping` covers scheduled and idle sleep.
-`--emote` and `--tap` answer `ignored: paused` or `ignored: asleep` (during
-scheduled sleep) without failing, so they are safe to bind to keys or chat
-commands.
+The [man page](man/bongocat.1) (`man bongocat`) covers the same ground.
 
 ## Troubleshooting
 
-- **Permission denied on input devices:** add yourself to the `input` group
-  as shown above, then log in again. `bongocat --list-devices` shows which
-  devices are inaccessible.
-- **Cat ignores the keyboard:** check `bongocat --status` for the device
-  count, and that any `keyboard_device`/`keyboard_name` match your keyboard.
-- **Cat on the wrong monitor:** set `monitor=` to a name from
-  `bongocat --list-monitors`.
-- **Cat over fullscreen windows:** use a layer other than `overlay`.
+Start with `bongocat --doctor`, which checks the configuration, device access
+and compositor support at once.
 
-## Building
+- **Permission denied on input devices:** add yourself to the `input` group
+  as shown in [Install](#install), then log in again.
+  `bongocat --list-devices` shows which devices it can't read.
+- **The cat ignores the keyboard:** check the device count in
+  `bongocat --status`, and that any `keyboard_device` or `keyboard_name`
+  matches your keyboard.
+- **The cat is on the wrong monitor:** set `monitor=` to a name from
+  `bongocat --list-monitors`.
+- **The cat stays over fullscreen windows:** use a layer other than `overlay`
+  and leave `disable_fullscreen_hide=0`.
+
+## Building and contributing
 
 ```bash
-make                  # Release build: build/bongocat
+make                  # release build: build/bongocat
 make debug            # AddressSanitizer and UBSan build
-make test             # Unit tests
-make test-runtime     # Tests against a private compositor; needs
+make test             # unit tests
+make test-runtime     # tests against a private compositor; needs
                       # wayland-server, wayland-scanner and python3
 sudo make install     # PREFIX=/usr/local by default; DESTDIR supported
 ```
 
-Requirements: `wayland-client`, `make` and a C23 compiler.
-`CC`, `CFLAGS` and `LDFLAGS` are honored. See
-[ARCHITECTURE.md](ARCHITECTURE.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+The build honors `CC`, `CFLAGS` and `LDFLAGS`. Read
+[ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit together and
+[CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Changes are
+listed in the [changelog](CHANGELOG.md).
 
 ## License
 
-MIT License - see [LICENSE](LICENSE)
+[MIT](LICENSE)
