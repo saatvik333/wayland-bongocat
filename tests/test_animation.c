@@ -269,12 +269,39 @@ static void test_rendering(void) {
   TEST_ASSERT(cache.frames[ART_EFFECT_HEART].x ==
               500 - (heart.x + heart.width));
 
-  // The palette replaces the artwork's colors; the head is cat_color.
-  key = (frame_key_t){.width = 500, .height = 277, .palette.cat = 0xFF0000};
+  // NanoSVG draws every artwork; faces stay on the face.
+  key = (frame_key_t){.width = 500, .height = 277};
+  TEST_ASSERT(frame_cache_update(&cache, &key, &rebuilt));
+  for (int i = 0; i < NUM_ART; i++) {
+    const cached_frame_t *art = &cache.frames[i];
+    TEST_ASSERT(art->data && art->width > 0 && art->height > 0);
+    TEST_ASSERT(i < ART_OVERLAY ? art->width == 500 : art->width < 500);
+  }
+  // Crops pad strokes for miter joins, so allow some slack around the eyes.
+  for (int i = ART_FACE_BLINK; i <= ART_FACE_SURPRISE; i++) {
+    const cached_frame_t *face = &cache.frames[i];
+    TEST_ASSERT(face->x >= 150 && face->x + face->width <= 320);
+  }
+
+  // The palette replaces the artwork's colors: the head is cat_color and
+  // hearts are cat_accent_color, while an open mouth keeps its pink.
+  key.palette = (cat_palette_t){.cat = 0xFF0000, .accent = 0x0000FF};
   TEST_ASSERT(frame_cache_update(&cache, &key, &rebuilt) && rebuilt);
   const uint8_t *head =
       cache.frames[ART_BOTH_UP].data + (((size_t)114 * 500 + 260) * 4);
   TEST_ASSERT(head[0] == 0 && head[1] == 0 && head[2] == 255 && head[3] == 255);
+  const cached_frame_t *heart_art = &cache.frames[ART_EFFECT_HEART];
+  const uint8_t *heart_fill =
+      heart_art->data + ((((size_t)(49 - heart_art->y) * heart_art->width) +
+                          (size_t)(430 - heart_art->x)) *
+                         4);
+  TEST_ASSERT(heart_fill[0] == 255 && heart_fill[1] == 0 && heart_fill[2] == 0);
+  const cached_frame_t *yawn = &cache.frames[ART_FACE_YAWN];
+  const uint8_t *mouth =
+      yawn->data +
+      ((((size_t)(156 - yawn->y) * yawn->width) + (size_t)(229 - yawn->x)) * 4);
+  TEST_ASSERT(mouth[0] == 170 && mouth[1] == 170 && mouth[2] == 239 &&
+              mouth[3] == 255);
   TEST_ASSERT(argb_premultiplied(0x336699, 128) == 0x8019334CU);
   frame_cache_free(&cache);
   animation_cleanup();
