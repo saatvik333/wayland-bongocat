@@ -15,11 +15,20 @@ All notable changes to this project will be documented in this file.
 - **Mouse and gamepad paws** - `input_sources=keyboard,mouse,gamepad` lets
   mouse buttons and gamepads play the paws; `--list-devices` marks keyboards,
   mice and gamepads.
+- **Idle life** - The idle cat blinks, twitches an ear or yawns about every
+  `idle_animation_interval` seconds (default 20).
+- **Typing frenzy** - At `frenzy_threshold` presses within a second (default
+  10) the cat squints and sweats.
 
 ### Changed
 
 - **Held keys keep the paw down** - `keypress_duration` is now the minimum
   time a paw stays down; it stays down while a key on its side is held.
+
+### Removed
+
+- `test_animation_interval` and `test_animation_duration`, replaced by idle
+  animations. Old configurations still load with a warning.
 
 ## [2.1.1] - 2026-10-26
 

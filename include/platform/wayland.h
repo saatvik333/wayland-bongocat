@@ -23,6 +23,10 @@ void wayland_set_sleeping(bool value);
 // Queues input from input_read(). Presses are ignored while paused; the held
 // paws always replace the previous ones.
 void wayland_add_input(const input_batch_t *batch);
+// Presses PAW_* bits as drawn on screen, unless paused.
+void wayland_tap(unsigned paws);
+// Plays an EMOTE_* on every overlay.
+void wayland_emote(int emote);
 
 // One event-loop turn: wayland_prepare() dispatches queued events, updates and
 // renders overlays, flushes, and fills pfd. *deadline receives the next

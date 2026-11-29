@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory(prefix="bongocat-integration-") as directory:
     config = root / "cat.conf"
     config.write_text("keyboard_device=/dev/input/event-bongocat-test-missing\n"
                       "monitor=TEST-1,TEST-2\noverlay_opacity=0\nfps=1\n"
-                      "test_animation_interval=1\n[monitor:TEST-2]\n"
+                      "idle_animation_interval=1\n[monitor:TEST-2]\n"
                       "cat_height=60\ndisable_fullscreen_hide=1\n"
                       "[global]\ncat_height=40\n")
     compositor_log = (root / "compositor.log").open("w+")
@@ -123,7 +123,8 @@ with tempfile.TemporaryDirectory(prefix="bongocat-integration-") as directory:
         assert app.poll() is None
         replacement = root / "replacement"
         replacement.write_text("monitor=TEST-1,TEST-2\ncat_height=45\n"
-                               "keyboard_device=/dev/input/event-missing\n")
+                               "keyboard_device=/dev/input/event-missing\n"
+                               "idle_animation_interval=0\n")
         replacement.replace(config)
         command("reload")
 

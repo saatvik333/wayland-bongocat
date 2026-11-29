@@ -68,8 +68,8 @@ typedef struct {
   int keypress_duration;        // ms
   int idle_frame;               // Frame index shown while idle
   char *skin_dir;               // Replacement artwork; NULL is built-in
-  int test_animation_duration;  // ms
-  int test_animation_interval;  // s, 0 disables
+  int idle_animation_interval;  // Mean s between idle animations, 0 disables
+  int frenzy_threshold;         // Presses per second for frenzy, 0 disables
   int enable_hand_mapping;      // 0 picks a random paw per keypress
 
   int enable_scheduled_sleep;

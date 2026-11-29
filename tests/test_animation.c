@@ -6,16 +6,15 @@
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <unistd.h>
 
 #define MS INT64_C(1000)  // Microseconds
 
 static config_t base_config(void) {
-  return (config_t){.fps = 60,
-                    .keypress_duration = 100,
-                    .test_animation_duration = 200,
-                    .enable_hand_mapping = 1};
+  return (config_t){
+      .fps = 60, .keypress_duration = 100, .enable_hand_mapping = 1};
 }
 
 static int64_t step(anim_state_t *state, const config_t *config, unsigned paws,
@@ -89,18 +88,121 @@ static void test_sleep(void) {
   TEST_ASSERT(state.pose == ART_BOTH_UP);
 }
 
-static void test_test_animation(void) {
+static void test_idle_animation(void) {
   config_t config = base_config();
-  config.test_animation_interval = 2;
+  config.idle_animation_interval = 2;
   anim_state_t state;
   anim_reset(&state, &config, 0);
-  TEST_ASSERT(step(&state, &config, 0, 1000 * MS) == 2000 * MS);
-  TEST_ASSERT(step(&state, &config, 0, 2000 * MS) == 2200 * MS);
-  TEST_ASSERT(state.pose == ART_LEFT_DOWN || state.pose == ART_RIGHT_DOWN);
-  TEST_ASSERT(step(&state, &config, 0, 2200 * MS) == 4000 * MS);
-  // Real input postpones the next test press.
-  step(&state, &config, PAW_LEFT, 3000 * MS);
-  TEST_ASSERT(step(&state, &config, 0, 3100 * MS) == 5000 * MS);
+  int64_t next = step(&state, &config, 0, 0);
+  TEST_ASSERT(next >= 1000 * MS && next <= 3000 * MS);
+  // Each idle animation plays once and schedules the next, until a press
+  // ends a yawn early.
+  bool yawned = false;
+  for (int i = 0; i < 1000 && !yawned; i++) {
+    int64_t start = next;
+    int64_t end = step(&state, &config, 0, start);
+    bool twitch = state.pose == ART_EAR_TWITCH && state.face == ART_NONE;
+    bool blink = state.pose == ART_BOTH_UP && state.face == ART_FACE_BLINK;
+    bool yawn = state.pose == ART_BOTH_UP && state.face == ART_FACE_YAWN;
+    TEST_ASSERT(twitch || blink || yawn);
+    TEST_ASSERT(end == start + ((yawn ? 1500 : twitch ? 300 : 150) * MS));
+    if (yawn) {
+      TEST_ASSERT(step(&state, &config, PAW_LEFT, start + (100 * MS)) ==
+                  start + (200 * MS));
+      TEST_ASSERT(state.pose == ART_LEFT_DOWN && state.face == ART_NONE);
+      yawned = true;
+    } else {
+      next = step(&state, &config, 0, end);
+      TEST_ASSERT(state.pose == ART_BOTH_UP && state.face == ART_NONE);
+      TEST_ASSERT(next >= start + (1000 * MS) && next <= start + (3000 * MS));
+    }
+  }
+  TEST_ASSERT(yawned);
+
+  // The ear twitch is drawn from the both-up pose only.
+  config.idle_frame = ART_BOTH_DOWN;
+  anim_reset(&state, &config, 0);
+  int64_t t = step(&state, &config, 0, 0);
+  for (int i = 0; i < 100; i++) {
+    TEST_ASSERT(t > 0);
+    t = step(&state, &config, 0, t);
+    TEST_ASSERT(state.pose == ART_BOTH_DOWN);
+  }
+  // A sleeping idle frame has nothing to animate.
+  config.idle_frame = ART_SLEEPING;
+  anim_reset(&state, &config, 0);
+  TEST_ASSERT(step(&state, &config, 0, 0) == 0);
+}
+
+static void test_frenzy(void) {
+  config_t config = base_config();
+  config.frenzy_threshold = 5;
+  anim_state_t state;
+  anim_reset(&state, &config, 0);
+  anim_step_t input = {.now = 1000 * MS, .presses = 5};
+  TEST_ASSERT(anim_step(&state, &config, PAW_LEFT, &input) == 1100 * MS);
+  TEST_ASSERT(state.frenzy && state.face == ART_FACE_SQUINT &&
+              state.effect == ART_EFFECT_SWEAT);
+  // It lasts until the presses are a second old.
+  TEST_ASSERT(step(&state, &config, 0, 1999 * MS) == 2000 * MS);
+  TEST_ASSERT(state.frenzy);
+  TEST_ASSERT(step(&state, &config, 0, 2000 * MS) == 0);
+  TEST_ASSERT(!state.frenzy && state.face == ART_NONE &&
+              state.effect == ART_NONE);
+  input = (anim_step_t){.now = 3000 * MS, .presses = 4};
+  anim_step(&state, &config, PAW_LEFT, &input);
+  TEST_ASSERT(!state.frenzy);
+}
+
+static void test_emote(void) {
+  config_t config = base_config();
+  TEST_ASSERT(anim_emote_from_name("heart") == EMOTE_HEART &&
+              anim_emote_from_name("bogus") == EMOTE_NONE);
+  TEST_ASSERT(strcmp(anim_emote_name(EMOTE_CHEER), "cheer") == 0 &&
+              !anim_emote_name(EMOTE_NONE));
+  anim_state_t state;
+  anim_reset(&state, &config, 0);
+  anim_emote(&state, EMOTE_HEART, 1000 * MS);
+  TEST_ASSERT(step(&state, &config, 0, 1000 * MS) == 2500 * MS);
+  TEST_ASSERT(state.face == ART_FACE_BLINK && state.effect == ART_EFFECT_HEART);
+  TEST_ASSERT(step(&state, &config, 0, 2500 * MS) == 0);
+  TEST_ASSERT(state.emote == EMOTE_NONE && state.face == ART_NONE &&
+              state.effect == ART_NONE);
+
+  // Cheer alternates the paws every beat.
+  anim_emote(&state, EMOTE_CHEER, 3000 * MS);
+  TEST_ASSERT(step(&state, &config, 0, 3000 * MS) == 3100 * MS);
+  TEST_ASSERT(state.pose == ART_LEFT_DOWN && state.face == ART_FACE_SQUINT);
+  TEST_ASSERT(step(&state, &config, 0, 3100 * MS) == 3200 * MS);
+  TEST_ASSERT(state.pose == ART_RIGHT_DOWN);
+  TEST_ASSERT(step(&state, &config, 0, 4200 * MS) == 0);
+  TEST_ASSERT(state.pose == ART_BOTH_UP && state.effect == ART_NONE);
+
+  // Pausing and scheduled sleep end an emote.
+  anim_emote(&state, EMOTE_SPARKLE, 5000 * MS);
+  anim_step_t input = {.now = 5000 * MS, .paused = true};
+  TEST_ASSERT(anim_step(&state, &config, 0, &input) == 0);
+  TEST_ASSERT(state.emote == EMOTE_NONE && state.effect == ART_NONE);
+  anim_emote(&state, EMOTE_SURPRISE, 6000 * MS);
+  input = (anim_step_t){.now = 6000 * MS, .sleeping = true};
+  TEST_ASSERT(anim_step(&state, &config, 0, &input) == 0);
+  TEST_ASSERT(state.asleep && state.pose == ART_SLEEPING &&
+              state.emote == EMOTE_NONE);
+  TEST_ASSERT(step(&state, &config, 0, 6001 * MS) == 0);
+  TEST_ASSERT(state.pose == ART_BOTH_UP && state.effect == ART_NONE);
+
+  // An emote wakes the cat from idle sleep while it plays.
+  config.idle_sleep_timeout = 10;
+  anim_reset(&state, &config, 0);
+  TEST_ASSERT(step(&state, &config, 0, 10000 * MS) == 0 && state.asleep);
+  anim_emote(&state, EMOTE_SURPRISE, 11000 * MS);
+  TEST_ASSERT(step(&state, &config, 0, 11000 * MS) == 12000 * MS);
+  TEST_ASSERT(!state.asleep && state.pose == ART_BOTH_UP &&
+              state.face == ART_FACE_SURPRISE &&
+              state.effect == ART_EFFECT_SURPRISE);
+  TEST_ASSERT(step(&state, &config, 0, 12000 * MS) == 0);
+  TEST_ASSERT(state.asleep && state.pose == ART_SLEEPING &&
+              state.effect == ART_NONE);
 }
 
 static time_t local_time(int day, int hour, int minute) {
@@ -264,7 +366,9 @@ int main(void) {
   test_paws();
   test_holds();
   test_sleep();
-  test_test_animation();
+  test_idle_animation();
+  test_frenzy();
+  test_emote();
   test_schedule();
   test_rendering();
   test_skin();

@@ -36,10 +36,10 @@ static void test_defaults(void) {
               config.look.cat_accent_color == 0xF0ABAB &&
               config.look.cat_impact_color == 0xDB3636);
   TEST_ASSERT(config.fps == 60 && config.keypress_duration == 100 &&
-              config.test_animation_duration == 200 &&
-              config.enable_hand_mapping && config.follow_active_monitor &&
-              !config.num_monitors && !config.enable_debug &&
-              config.input_sources == SOURCE_KEYBOARD);
+              config.idle_animation_interval == 20 &&
+              config.frenzy_threshold == 10 && config.enable_hand_mapping &&
+              config.follow_active_monitor && !config.num_monitors &&
+              !config.enable_debug && config.input_sources == SOURCE_KEYBOARD);
   config_free(&config);
 
   // A missing explicit file is fatal only when strict.
@@ -167,7 +167,9 @@ static void test_invalid_lines(void) {
 
 static void test_obsolete_keys(void) {
   // Older configs keep loading, even strictly.
-  config_t config = load("enable_antialiasing=1\nhotplug_scan_interval=30\n",
+  config_t config = load("enable_antialiasing=1\nhotplug_scan_interval=30\n"
+                         "test_animation_interval=5\n"
+                         "test_animation_duration=200\n",
                          true, BONGOCAT_SUCCESS);
   config_free(&config);
 }

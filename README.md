@@ -91,11 +91,11 @@ cat_y_offset=0
 | `enable_hand_mapping`     | 0/1                           | 1         | Left keyboard half, left mouse buttons and the gamepad's left side play the left paw; 0 picks a random paw and ignores holds |
 | `idle_frame`              | 0-4                           | 0         | Frame shown while idle                        |
 | `skin_dir`                | absolute or `~/` path         | built-in  | Directory of replacement artwork; see Skins   |
+| `idle_animation_interval` | 0-3600 s                      | 20        | Average time between blinks, ear twitches and yawns while idle; 0 disables |
+| `frenzy_threshold`        | 0-100                         | 10        | Presses within a second that make the cat sweat and squint; 0 disables |
 | `idle_sleep_timeout`      | 0-3600 s                      | 0         | Sleep after this long without input; 0 disables |
 | `enable_scheduled_sleep`  | 0/1                           | 0         | Sleep between `sleep_begin` and `sleep_end`   |
 | `sleep_begin`, `sleep_end`| HH:MM                         | 00:00     | Daily sleep window; may cross midnight        |
-| `test_animation_interval` | 0-3600 s                      | 0         | Tap a paw this often without input; 0 disables |
-| `test_animation_duration` | 10-5000 ms                    | 200       | How long a test tap holds the paw             |
 | `enable_debug`            | 0/1                           | 0         | Debug logging (never logs keys)               |
 
 ### Monitors

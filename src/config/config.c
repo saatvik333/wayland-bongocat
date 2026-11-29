@@ -76,10 +76,9 @@ static const key_spec_t KEYS[] = {
   {"keypress_duration",       KEY_INT,  FIELD(keypress_duration),   10, 5000, NULL},
   {"idle_frame",              KEY_INT,  FIELD(idle_frame),  0, NUM_POSES - 1, NULL},
   {"skin_dir",                KEY_PATH, FIELD(skin_dir),               0, 0, NULL},
-  {"test_animation_duration", KEY_INT, FIELD(test_animation_duration), 10, 5000,
+  {"idle_animation_interval", KEY_INT,  FIELD(idle_animation_interval), 0, 3600,
                                                                              NULL},
-  {"test_animation_interval", KEY_INT, FIELD(test_animation_interval), 0, 3600,
-                                                                             NULL},
+  {"frenzy_threshold",        KEY_INT,  FIELD(frenzy_threshold),     0, 100, NULL},
   {"enable_hand_mapping",     KEY_BOOL, FIELD(enable_hand_mapping),    0, 1, NULL},
   {"enable_scheduled_sleep",  KEY_BOOL, FIELD(enable_scheduled_sleep), 0, 1, NULL},
   {"sleep_begin",             KEY_TIME, FIELD(sleep_begin),            0, 0, NULL},
@@ -88,6 +87,8 @@ static const key_spec_t KEYS[] = {
   {"enable_debug",            KEY_BOOL, FIELD(enable_debug),           0, 1, NULL},
   {"enable_antialiasing",     KEY_OBSOLETE, 0,                         0, 0, NULL},
   {"hotplug_scan_interval",   KEY_OBSOLETE, 0,                         0, 0, NULL},
+  {"test_animation_duration", KEY_OBSOLETE, 0,                         0, 0, NULL},
+  {"test_animation_interval", KEY_OBSOLETE, 0,                         0, 0, NULL},
 };
 // clang-format on
 
@@ -133,7 +134,8 @@ static const config_t DEFAULTS = {
     .follow_active_monitor = 1,
     .fps = 60,
     .keypress_duration = 100,
-    .test_animation_duration = 200,
+    .idle_animation_interval = 20,
+    .frenzy_threshold = 10,
     .enable_hand_mapping = 1,
     .input_sources = SOURCE_KEYBOARD,
 };

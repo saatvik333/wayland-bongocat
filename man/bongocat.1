@@ -192,8 +192,13 @@ required, other files are optional, and each must match the size of
 and stay under 1 MiB. A broken skin at startup falls back to the built-in cat;
 reloads with a broken skin are rejected.
 .TP
-.BR test_animation_interval ", " test_animation_duration " (default 0 s, 200 ms)"
-Tap a paw every interval without input; 0 disables.
+.BR idle_animation_interval " (0\(en3600 s, default 20)"
+While idle, the cat blinks, twitches an ear or yawns about this often, at
+random between half and one and a half times the interval; 0 disables.
+.TP
+.BR frenzy_threshold " (0\(en100, default 10)"
+Presses within one second that make the cat squint and sweat until the pace
+drops; 0 disables.
 .TP
 .BR idle_sleep_timeout " (0\(en3600 s, default 0)"
 Show the sleeping cat after this long without input; 0 disables.

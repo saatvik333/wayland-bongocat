@@ -70,10 +70,11 @@ enable_hand_mapping=1
 idle_frame=0
 # Directory of replacement SVGs named like the built-in ones; see README.
 # skin_dir=~/.config/bongocat/skin
-# Tap a random paw every N seconds without input (0 disables), holding it for
-# test_animation_duration milliseconds.
-test_animation_interval=0
-test_animation_duration=200
+# While idle, blink, twitch an ear or yawn about every N seconds, 0-3600
+# (0 disables).
+idle_animation_interval=20
+# Presses within one second that make the cat frantic, 0-100 (0 disables).
+frenzy_threshold=10
 
 # --- Sleep --------------------------------------------------------------------
 

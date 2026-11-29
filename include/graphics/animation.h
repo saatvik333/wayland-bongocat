@@ -34,15 +34,35 @@ typedef struct {
   unsigned skin;  // Skin the frames were rasterized from
 } frame_cache_t;
 
-// Paw and sleep timers of one overlay. Times are monotonic microseconds.
+typedef enum {
+  EMOTE_NONE = -1,
+  EMOTE_HEART,
+  EMOTE_SPARKLE,
+  EMOTE_SURPRISE,
+  EMOTE_CHEER,
+  NUM_EMOTES,
+} emote_t;
+
+#define PACE_SLOTS 10  // Frenzy counts presses over this many 100 ms slots
+
+// Timers of one overlay and what it shows. Times are monotonic microseconds.
 typedef struct {
   int64_t left_until;
   int64_t right_until;
-  int64_t next_test;
   int64_t last_input;
-  int pose;    // ART_* pose
-  int face;    // ART_* drawn over the pose, or ART_NONE
-  int effect;  // ART_* drawn over the face, or ART_NONE
+  int64_t next_idle;   // Next idle animation; 0 when disabled
+  int64_t idle_until;  // End of the playing idle animation
+  int idle_art;        // ART_* of the playing idle animation, or ART_NONE
+  int emote;           // emote_t
+  int64_t emote_start;
+  int64_t emote_until;
+  int64_t pace_slot;          // Slot of the newest presses
+  uint16_t pace[PACE_SLOTS];  // Presses per slot, a ring
+  int pose;                   // ART_* pose
+  int face;                   // ART_* drawn over the pose, or ART_NONE
+  int effect;                 // ART_* drawn over the face, or ART_NONE
+  bool frenzy;                // Typing faster than frenzy_threshold
+  bool asleep;                // Showing the sleeping cat
 } anim_state_t;
 
 // Inputs shared by every overlay for one animation step.
@@ -70,6 +90,13 @@ int64_t anim_step(anim_state_t *state, const config_t *config, unsigned paws,
                   const anim_step_t *step);
 // A random paw, for enable_hand_mapping=0.
 unsigned anim_random_paw(void);
+
+// EMOTE_* for a name such as "heart", or EMOTE_NONE.
+int anim_emote_from_name(const char *name);
+// Name of an EMOTE_*, or NULL for EMOTE_NONE.
+const char *anim_emote_name(int emote);
+// Starts an emote at now; it replaces a playing one.
+void anim_emote(anim_state_t *state, int emote, int64_t now);
 
 // Whether scheduled sleep is active at wall time now; *next_change receives
 // the next wall time this can change.

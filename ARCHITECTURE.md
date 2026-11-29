@@ -60,11 +60,14 @@ The artwork is embedded with `.incbin` (`src/graphics/assets.S`) and parsed
 once: five poses that fill the cat rectangle, an ear-twitch pose, and faces
 and effects drawn over a pose. Each overlay rasterizes them at its own size and
 orientation into a `frame_cache_t`; overlays are cropped to what they paint.
-`anim_step()` is a pure function of the overlay's
-`anim_state_t`, the configuration, the paws pressed since the last turn, and
-the time; it returns the next time the frame can change. Paws are mirrored per
-overlay; with `enable_hand_mapping=0` one random paw is chosen per input batch
-so every monitor agrees.
+`anim_step()` depends only on the overlay's `anim_state_t`, the configuration,
+the paws pressed and held since the last turn, the press count, and the time;
+besides the random choice of idle animations it has no side effects. It picks
+a pose, a face and an effect, and returns the next time any can change: a paw
+release, an idle animation, an emote beat or end, idle sleep, or the moment
+the presses of the last second drop below `frenzy_threshold`. Paws are
+mirrored per overlay; with `enable_hand_mapping=0` one random paw is chosen
+per input batch so every monitor agrees.
 
 ## Focus and fullscreen
 

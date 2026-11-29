@@ -43,6 +43,7 @@ static struct wp_fractional_scale_manager_v1 *fractional_manager;
 static const config_t *config;
 static bool hidden, paused, sleeping;
 static unsigned pending_paws;     // Pressed since the last step
+static unsigned pending_taps;     // Tapped on request: as drawn, unmapped
 static unsigned pending_presses;  // Presses since the last step
 static unsigned pending_held;     // Held now
 static int64_t pending_time;
@@ -514,10 +515,11 @@ static void earliest(int64_t *deadline, int64_t candidate) {
   }
 }
 
-// Steps the animation and draws when the visible content changed. Returns
-// false when the overlay cannot render and was retired.
-static bool render(overlay_t *overlay, unsigned paws, const anim_step_t *step,
-                   int64_t *deadline) {
+// Steps the animation and draws when the visible content changed. Taps are
+// paws as drawn, so they skip mirroring. Returns false when the overlay
+// cannot render and was retired.
+static bool render(overlay_t *overlay, unsigned paws, unsigned taps,
+                   const anim_step_t *step, int64_t *deadline) {
   if (!overlay->configured) {
     return true;
   }
@@ -553,7 +555,7 @@ static bool render(overlay_t *overlay, unsigned paws, const anim_step_t *step,
     paws = paw_apply_mirror(paws, overlay->look.mirror_x);
     local.held = paw_apply_mirror(step->held, overlay->look.mirror_x);
   }
-  int64_t animation = anim_step(&overlay->anim, config, paws, &local);
+  int64_t animation = anim_step(&overlay->anim, config, paws | taps, &local);
   bool visible = overlay_visible(overlay);
   if (!visible) {
     if (overlay->shown_visible ||
@@ -632,9 +634,11 @@ bongocat_error_t wayland_prepare(struct pollfd *pfd, int64_t *deadline) {
                         .presses = pending_presses,
                         .paused = paused,
                         .sleeping = sleeping};
-    pending_paws = pending_presses = 0;
+    unsigned taps = pending_taps;
+    pending_paws = pending_presses = pending_taps = 0;
     for (size_t i = 0; i < MAX_OUTPUTS; i++) {
-      if (overlays[i].surface && !render(&overlays[i], paws, &step, deadline)) {
+      if (overlays[i].surface &&
+          !render(&overlays[i], paws, taps, &step, deadline)) {
         mark_failed(overlays[i].output_id);
         teardown(&overlays[i]);
         reconcile_pending = true;
@@ -686,7 +690,7 @@ void wayland_set_sleeping(bool value) {
 
 void wayland_set_paused(bool value) {
   paused = value;
-  pending_paws = pending_presses = 0;
+  pending_paws = pending_presses = pending_taps = 0;
   int64_t now = monotonic_us();
   for (size_t i = 0; i < MAX_OUTPUTS; i++) {
     anim_reset(&overlays[i].anim, config, now);
@@ -702,6 +706,22 @@ void wayland_add_input(const input_batch_t *batch) {
     pending_time = batch->time;
   }
   pending_held = batch->held;
+}
+
+void wayland_tap(unsigned paws) {
+  if (!paused) {
+    pending_taps |= paws;
+    pending_time = monotonic_us();
+  }
+}
+
+void wayland_emote(int emote) {
+  int64_t now = monotonic_us();
+  for (size_t i = 0; i < MAX_OUTPUTS; i++) {
+    if (overlays[i].surface) {
+      anim_emote(&overlays[i].anim, emote, now);
+    }
+  }
 }
 
 // =============================================================================
