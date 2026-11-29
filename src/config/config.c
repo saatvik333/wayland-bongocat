@@ -286,17 +286,17 @@ static bongocat_error_t parse_monitors(config_t *config, char *value) {
 // Comma-separated keyboard, mouse and gamepad as SOURCE_* bits.
 static void parse_sources(parser_t *parser, const key_spec_t *spec, char *value,
                           int *sources) {
-  static const char *const NAMES[] = {"keyboard", "mouse", "gamepad"};
+  static const char *const names[] = {"keyboard", "mouse", "gamepad"};
   static_assert(SOURCE_KEYBOARD == 1 && SOURCE_MOUSE == 2 &&
                     SOURCE_GAMEPAD == 4,
-                "source bits follow NAMES");
+                "source bits follow names");
   int parsed = 0;
   char *saveptr = NULL;
   for (char *token = strtok_r(value, ",", &saveptr); token;
        token = strtok_r(NULL, ",", &saveptr)) {
     char *name = trim(token);
     size_t i = 0;
-    while (i < 3 && strcmp(name, NAMES[i]) != 0) {
+    while (i < 3 && strcmp(name, names[i]) != 0) {
       i++;
     }
     if (i == 3) {

@@ -205,7 +205,7 @@ int input_list_devices(void) {
   }
   closedir(dir);
   qsort(numbers, count, sizeof(*numbers), compare_unsigned);
-  static const char *const SOURCES[] = {"keyboard", "mouse", "gamepad"};
+  static const char *const kinds[] = {"keyboard", "mouse", "gamepad"};
   unsigned tagged = 0;
   for (size_t i = 0; i < count; i++) {
     char path[64];
@@ -223,10 +223,10 @@ int input_list_devices(void) {
     close(fd);
     char tags[48] = "";
     size_t used = 0;
-    for (size_t s = 0; s < sizeof(SOURCES) / sizeof(SOURCES[0]); s++) {
+    for (size_t s = 0; s < sizeof(kinds) / sizeof(kinds[0]); s++) {
       if (sources & (1U << s)) {
         used += (size_t)snprintf(tags + used, sizeof(tags) - used, "%s%s",
-                                 used ? ", " : " [", SOURCES[s]);
+                                 used ? ", " : " [", kinds[s]);
       }
     }
     printf("%s: %s%s%s\n", path, name, tags, used ? "]" : "");

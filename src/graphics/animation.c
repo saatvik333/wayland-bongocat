@@ -145,11 +145,13 @@ static const char *read_skin_file(const char *dir, int index, art_t *out) {
     reason = strerror(errno);
   } else if (!S_ISREG(info.st_mode)) {
     reason = "not a regular file";
-  } else if (info.st_size > SKIN_FILE_MAX) {
+  } else if (info.st_size > (off_t)SKIN_FILE_MAX) {
     reason = "larger than 1 MiB";
-  } else if (!(text = malloc((size_t)info.st_size + 1))) {
-    reason = "out of memory";
   } else {
+    text = malloc((size_t)info.st_size + 1);
+    reason = text ? NULL : "out of memory";
+  }
+  if (text) {
     size_t done = 0;
     while (!reason && done < (size_t)info.st_size) {
       ssize_t got = read(fd, text + done, (size_t)info.st_size - done);
@@ -189,7 +191,7 @@ static bool load_art(art_t out[NUM_ART], const char *dir) {
     // svg is NULL for an absent optional file.
     if (!reason && svg && (svg->width <= 0 || svg->height <= 0)) {
       reason = "not an SVG image";
-    } else if (!reason && svg &&
+    } else if (!reason && svg && base &&
                (fabsf(svg->width - base->width) > 0.5F ||
                 fabsf(svg->height - base->height) > 0.5F)) {
       snprintf(message, sizeof(message),
@@ -500,27 +502,36 @@ void blit_frame(uint8_t *dest, int dest_width, int dest_height,
 // ANIMATION STATE
 // =============================================================================
 
-#define PACE_SLOT_US  100000  // Width of one frenzy slot
-#define EMOTE_BEAT_US 100000  // Cheer alternates paws this often
-#define MS_US         1000
+#define PACE_SLOT_US  INT64_C(100000)  // Width of one frenzy slot
+#define EMOTE_BEAT_US INT64_C(100000)  // Cheer alternates paws this often
+#define MS_US         INT64_C(1000)
 
 typedef struct {
   const char *name;
   int face;  // ART_NONE keeps the current face
   int effect;
-  int64_t duration;
+  int duration_ms;
   bool beat;  // Alternate the paws
 } emote_spec_t;
 
 static const emote_spec_t EMOTES[NUM_EMOTES] = {
-    [EMOTE_HEART] = {"heart",    ART_FACE_BLINK,    ART_EFFECT_HEART,    1500 * MS_US,
-                     false                                                                  },
-    [EMOTE_SPARKLE] = {"sparkle",  ART_NONE,          ART_EFFECT_SPARKLE,  1500 * MS_US,
-                     false                                                                  },
-    [EMOTE_SURPRISE] = {"surprise", ART_FACE_SURPRISE, ART_EFFECT_SURPRISE,
-                     1000 * MS_US,                                                     false},
-    [EMOTE_CHEER] = {"cheer",    ART_FACE_SQUINT,   ART_EFFECT_SPARKLE,  1200 * MS_US,
-                     true                                                                   },
+    [EMOTE_HEART] = {.name = "heart",
+                     .face = ART_FACE_BLINK,
+                     .effect = ART_EFFECT_HEART,
+                     .duration_ms = 1500},
+    [EMOTE_SPARKLE] = {.name = "sparkle",
+                     .face = ART_NONE,
+                     .effect = ART_EFFECT_SPARKLE,
+                     .duration_ms = 1500},
+    [EMOTE_SURPRISE] = {.name = "surprise",
+                     .face = ART_FACE_SURPRISE,
+                     .effect = ART_EFFECT_SURPRISE,
+                     .duration_ms = 1000},
+    [EMOTE_CHEER] = {.name = "cheer",
+                     .face = ART_FACE_SQUINT,
+                     .effect = ART_EFFECT_SPARKLE,
+                     .duration_ms = 1200,
+                     .beat = true},
 };
 
 // Cosmetic choices: xorshift, never the security-sensitive rand().
@@ -554,7 +565,7 @@ void anim_emote(anim_state_t *state, int emote, int64_t now) {
   }
   state->emote = emote;
   state->emote_start = now;
-  state->emote_until = now + EMOTES[emote].duration;
+  state->emote_until = now + (EMOTES[emote].duration_ms * MS_US);
   state->idle_art = ART_NONE;
 }
 
@@ -647,6 +658,108 @@ static void start_idle(anim_state_t *state, const config_t *config,
   state->next_idle = idle_after(config, now);
 }
 
+static const emote_spec_t *current_emote(const anim_state_t *state) {
+  return state->emote == EMOTE_NONE ? NULL : &EMOTES[state->emote];
+}
+
+static uint32_t pace_sum(const anim_state_t *state) {
+  uint32_t sum = 0;
+  for (int i = 0; i < PACE_SLOTS; i++) {
+    sum += state->pace[i];
+  }
+  return sum;
+}
+
+// Applies presses and holds. Input during scheduled sleep is discarded, not
+// replayed afterwards.
+static void take_input(anim_state_t *state, const config_t *config,
+                       unsigned paws, const anim_step_t *step) {
+  int64_t now = step->now;
+  if (step->sleeping) {
+    return;
+  }
+  if (paws) {
+    int64_t pressed = step->input_time > 0 && step->input_time <= now
+                          ? step->input_time
+                          : now;
+    press(state, paws, pressed + (config->keypress_duration * MS_US));
+    state->last_input = pressed;
+    state->idle_art = ART_NONE;
+    state->next_idle = idle_after(config, pressed);
+  }
+  uint16_t *slot = &state->pace[state->pace_slot % PACE_SLOTS];
+  *slot = step->presses > (unsigned)(UINT16_MAX - *slot)
+              ? UINT16_MAX
+              : (uint16_t)(*slot + step->presses);
+  if (step->held) {
+    state->last_input = now;  // A held key keeps the cat awake
+  }
+}
+
+// Picks the face and effect over the pose: an idle animation while idle,
+// then an emote or a frenzy on top.
+static void dress(anim_state_t *state, const config_t *config, bool idle,
+                  int64_t now) {
+  state->face = state->effect = ART_NONE;
+  if (!idle) {
+    state->idle_art = ART_NONE;
+  } else {
+    if (now >= state->idle_until) {
+      state->idle_art = ART_NONE;
+    }
+    if (state->idle_art == ART_NONE && config->idle_frame != ART_SLEEPING &&
+        state->next_idle && now >= state->next_idle) {
+      start_idle(state, config, now);
+    }
+    if (state->idle_art == ART_EAR_TWITCH) {
+      state->pose = ART_EAR_TWITCH;
+    } else {
+      state->face = state->idle_art;
+    }
+  }
+  const emote_spec_t *emote = current_emote(state);
+  if (emote) {
+    state->face = emote->face == ART_NONE ? state->face : emote->face;
+    state->effect = emote->effect;
+  } else if (state->frenzy) {
+    state->face = ART_FACE_SQUINT;
+    state->effect = ART_EFFECT_SWEAT;
+  }
+  if (state->pose == ART_SLEEPING) {
+    state->face = ART_NONE;  // Faces are drawn for open eyes
+  }
+}
+
+// The next time the awake cat can change.
+static int64_t next_deadline(const anim_state_t *state, const config_t *config,
+                             bool idle, int64_t sleep_at, int64_t now) {
+  int64_t deadline = 0;
+  earliest(&deadline, state->left_until, now);
+  earliest(&deadline, state->right_until, now);
+  if (state->idle_art != ART_NONE) {
+    earliest(&deadline, state->idle_until, now);
+  } else if (idle && config->idle_frame != ART_SLEEPING) {
+    earliest(&deadline, state->next_idle, now);
+  }
+  const emote_spec_t *emote = current_emote(state);
+  if (emote) {
+    earliest(&deadline, state->emote_until, now);
+    if (emote->beat) {
+      int64_t beat = (now - state->emote_start) / EMOTE_BEAT_US;
+      earliest(&deadline, state->emote_start + ((beat + 1) * EMOTE_BEAT_US),
+               now);
+    }
+  }
+  earliest(&deadline, sleep_at, now);
+  if (state->frenzy) {
+    earliest(
+        &deadline,
+        frenzy_end(state, pace_sum(state), (uint32_t)config->frenzy_threshold),
+        now);
+  }
+  return deadline;
+}
+
 int64_t anim_step(anim_state_t *state, const config_t *config, unsigned paws,
                   const anim_step_t *step) {
   int64_t now = step->now;
@@ -666,34 +779,9 @@ int64_t anim_step(anim_state_t *state, const config_t *config, unsigned paws,
   } else if (!state->next_idle) {
     state->next_idle = idle_after(config, now);
   }
-  // Input during scheduled sleep is discarded, not replayed afterwards.
-  if (!step->sleeping) {
-    if (paws) {
-      int64_t pressed = step->input_time > 0 && step->input_time <= now
-                            ? step->input_time
-                            : now;
-      press(state, paws,
-            pressed + ((int64_t)config->keypress_duration * MS_US));
-      state->last_input = pressed;
-      state->idle_art = ART_NONE;
-      state->next_idle = idle_after(config, pressed);
-    }
-    uint16_t *slot = &state->pace[state->pace_slot % PACE_SLOTS];
-    *slot = step->presses > (unsigned)(UINT16_MAX - *slot)
-                ? UINT16_MAX
-                : (uint16_t)(*slot + step->presses);
-  }
-  // A held key keeps the cat awake; scheduled sleep ignores it.
-  unsigned held = step->sleeping ? 0 : step->held;
-  if (held) {
-    state->last_input = now;
-  }
-  uint32_t sum = 0;
-  for (int i = 0; i < PACE_SLOTS; i++) {
-    sum += state->pace[i];
-  }
+  take_input(state, config, paws, step);
   uint32_t threshold = (uint32_t)config->frenzy_threshold;
-  state->frenzy = threshold && sum >= threshold;
+  state->frenzy = threshold && pace_sum(state) >= threshold;
   if (step->sleeping || now >= state->emote_until) {
     state->emote = EMOTE_NONE;
   }
@@ -710,70 +798,20 @@ int64_t anim_step(anim_state_t *state, const config_t *config, unsigned paws,
     state->frenzy = false;
     return 0;  // Input or the schedule wakes the cat.
   }
-
   // A paw stays down while held, and at least keypress_duration per press.
+  unsigned held = step->sleeping ? 0 : step->held;
   bool left = now < state->left_until || (held & PAW_LEFT);
   bool right = now < state->right_until || (held & PAW_RIGHT);
-  const emote_spec_t *emote =
-      state->emote == EMOTE_NONE ? NULL : &EMOTES[state->emote];
-  int64_t beat = 0;
+  const emote_spec_t *emote = current_emote(state);
   if (emote && emote->beat) {
-    beat = (now - state->emote_start) / EMOTE_BEAT_US;
+    int64_t beat = (now - state->emote_start) / EMOTE_BEAT_US;
     left |= beat % 2 == 0;
     right |= beat % 2 == 1;
   }
   state->pose = frame_from_paw_state(left, right, config->idle_frame);
-  state->face = state->effect = ART_NONE;
-
   bool idle = !left && !right && !emote && !state->frenzy;
-  bool idle_animates = idle && config->idle_frame != ART_SLEEPING;
-  if (!idle) {
-    state->idle_art = ART_NONE;
-  } else {
-    if (now >= state->idle_until) {
-      state->idle_art = ART_NONE;
-    }
-    if (state->idle_art == ART_NONE && idle_animates && state->next_idle &&
-        now >= state->next_idle) {
-      start_idle(state, config, now);
-    }
-    if (state->idle_art == ART_EAR_TWITCH) {
-      state->pose = ART_EAR_TWITCH;
-    } else {
-      state->face = state->idle_art;
-    }
-  }
-  if (emote) {
-    state->face = emote->face == ART_NONE ? state->face : emote->face;
-    state->effect = emote->effect;
-  } else if (state->frenzy) {
-    state->face = ART_FACE_SQUINT;
-    state->effect = ART_EFFECT_SWEAT;
-  }
-  if (state->pose == ART_SLEEPING) {
-    state->face = ART_NONE;  // Faces are drawn for open eyes
-  }
-
-  int64_t deadline = 0;
-  earliest(&deadline, state->left_until, now);
-  earliest(&deadline, state->right_until, now);
-  if (state->idle_art != ART_NONE) {
-    earliest(&deadline, state->idle_until, now);
-  } else if (idle_animates) {
-    earliest(&deadline, state->next_idle, now);
-  }
-  if (emote) {
-    earliest(&deadline, state->emote_until, now);
-    if (emote->beat) {
-      earliest(&deadline, state->emote_start + ((beat + 1) * EMOTE_BEAT_US),
-               now);
-    }
-  }
-  earliest(&deadline, sleep_at, now);
-  if (state->frenzy) {
-    earliest(&deadline, frenzy_end(state, sum, threshold), now);
-  }
-  return deadline;
+  dress(state, config, idle, now);
+  return next_deadline(state, config, idle, sleep_at, now);
 }
 
 bool sleep_schedule(const config_t *config, time_t now, time_t *next_change) {

@@ -452,6 +452,36 @@ static int run_application(bool watch, bool toggle) {
 // COMMAND LINE
 // =============================================================================
 
+// --check-config: strictly loads the configuration and any skin it names.
+// Returns nonzero when either is invalid.
+static int check_config(void) {
+  config_t checked;
+  bool valid = config_load(&checked, config_path, true) == BONGOCAT_SUCCESS;
+  printf("Config: %s (%s)\n",
+         config_path ? config_path : "no file, using defaults",
+         valid ? "valid" : "invalid");
+  int failure = !valid;
+  if (valid && checked.skin_dir) {
+    bool skin = animation_load_skin(checked.skin_dir) == BONGOCAT_SUCCESS;
+    animation_cleanup();
+    printf("Skin: %s (%s)\n", checked.skin_dir, skin ? "valid" : "invalid");
+    failure |= !skin;
+  }
+  config_free(&checked);
+  return failure;
+}
+
+// "emote NAME" or "tap PAW" from --emote or --tap; false when too long.
+static bool play_request(char *buffer, size_t size, const char *option,
+                         const char *value) {
+  int length = snprintf(buffer, size, "%s %s", option + 2, value);
+  if (length < 0 || (size_t)length >= size) {
+    fprintf(stderr, "%s: value too long\n", option);
+    return false;
+  }
+  return true;
+}
+
 static void help(const char *program) {
   printf("Usage: %s [options]\n"
          "  -c, --config FILE    Configuration path (XDG search by default)\n"
@@ -484,7 +514,6 @@ int main(int argc, char **argv) {
   const char *explicit_path = NULL;
   const char *request = NULL;
   char request_buffer[64];  // Matches the instance's request limit
-  bool subscribe = false;
   bool watch = false;
   bool toggle = false;
   bool check = false;
@@ -503,8 +532,8 @@ int main(int argc, char **argv) {
     }
     bool config_option = !strcmp(arg, "-c") || !strcmp(arg, "--config");
     bool monitor_option = !strcmp(arg, "-m") || !strcmp(arg, "--monitor");
-    bool play_option = !strcmp(arg, "--emote") || !strcmp(arg, "--tap");
-    if (config_option || monitor_option || play_option) {
+    if (config_option || monitor_option || !strcmp(arg, "--emote") ||
+        !strcmp(arg, "--tap")) {
       if (++i >= argc) {
         fprintf(stderr, "%s requires a value\n", arg);
         return 1;
@@ -513,14 +542,11 @@ int main(int argc, char **argv) {
         explicit_path = argv[i];
       } else if (monitor_option) {
         monitor_override = argv[i];
-      } else {
-        int length = snprintf(request_buffer, sizeof(request_buffer), "%s %s",
-                              arg + 2, argv[i]);
-        if (length < 0 || (size_t)length >= sizeof(request_buffer)) {
-          fprintf(stderr, "%s: value too long\n", arg);
-          return 1;
-        }
+      } else if (play_request(request_buffer, sizeof(request_buffer), arg,
+                              argv[i])) {
         request = request_buffer;
+      } else {
+        return 1;
       }
     } else if (!strcmp(arg, "-w") || !strcmp(arg, "--watch-config")) {
       watch = true;
@@ -536,10 +562,9 @@ int main(int argc, char **argv) {
       doctor = true;
     } else if (!strcmp(arg, "--hide") || !strcmp(arg, "--show") ||
                !strcmp(arg, "--pause") || !strcmp(arg, "--resume") ||
-               !strcmp(arg, "--reload") || !strcmp(arg, "--status")) {
+               !strcmp(arg, "--reload") || !strcmp(arg, "--status") ||
+               !strcmp(arg, "--subscribe")) {
       request = arg + 2;
-    } else if (!strcmp(arg, "--subscribe")) {
-      subscribe = true;
     } else {
       fprintf(stderr, "Unknown option: %s\n", arg);
       return 1;
@@ -549,35 +574,18 @@ int main(int argc, char **argv) {
   int device_failure = devices || doctor ? input_list_devices() : 0;
   input_privilege_drop();
   if (request) {
-    return control_request(request) == 0 ? 0 : 1;
+    return (strcmp(request, "subscribe") == 0 ? control_subscribe()
+                                              : control_request(request)) != 0;
   }
-  if (subscribe) {
-    return control_subscribe() == 0 ? 0 : 1;
-  }
-  if (devices && !doctor) {
-    return device_failure;
-  }
-  if (monitors && !doctor) {
-    return wayland_list_monitors(false);
+  if (!doctor && (devices || monitors)) {
+    return devices ? device_failure : wayland_list_monitors(false);
   }
   config_path = config_resolve_path(explicit_path);
   if (explicit_path && !config_path) {
     return 1;
   }
   if (check || doctor) {
-    config_t checked;
-    bool valid = config_load(&checked, config_path, true) == BONGOCAT_SUCCESS;
-    printf("Config: %s (%s)\n",
-           config_path ? config_path : "no file, using defaults",
-           valid ? "valid" : "invalid");
-    int failure = !valid;
-    if (valid && checked.skin_dir) {
-      bool skin = animation_load_skin(checked.skin_dir) == BONGOCAT_SUCCESS;
-      animation_cleanup();
-      printf("Skin: %s (%s)\n", checked.skin_dir, skin ? "valid" : "invalid");
-      failure |= !skin;
-    }
-    config_free(&checked);
+    int failure = check_config();
     if (doctor) {
       failure |= device_failure | wayland_list_monitors(true);
     }
