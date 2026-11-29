@@ -10,7 +10,7 @@ and play.
 [![AUR](https://img.shields.io/aur/version/bongocat?style=flat&label=AUR&labelColor=333333&color=555555)](https://aur.archlinux.org/packages/bongocat)
 [![License](https://img.shields.io/badge/license-MIT-555555?style=flat&labelColor=333333)](LICENSE)
 
-![Bongo cat drumming to key presses, sweating through a typing frenzy, then playing the heart, sparkle, surprise and cheer emotes](assets/preview.gif)
+<img src="assets/preview.gif" width="720" alt="Bongo cat drumming to key presses, sweating through a typing frenzy, playing the heart, surprise, sparkle and cheer emotes, then switching between Tokyo Night, Gruvbox and Catppuccin colors">
 
 <img src="assets/idle.gif" width="360" alt="Idle bongo cat blinking, twitching an ear and yawning, then falling asleep">
 <img src="assets/themes.gif" width="360" alt="Bongo cat recolored live in five palettes: default, Tokyo Night, Gruvbox, Nord and Catppuccin">
