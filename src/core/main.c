@@ -298,6 +298,7 @@ static bongocat_error_t run(void) {
       start_input();
     }
     int64_t deadline;
+    wayland_set_observed(control_has_subscribers());
     bongocat_error_t result = wayland_prepare(&fds[POLL_WAYLAND], &deadline);
     if (result != BONGOCAT_SUCCESS) {
       return result;

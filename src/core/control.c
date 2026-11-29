@@ -256,6 +256,9 @@ void control_process(int (*handler)(const char *request, char *reply,
     snprintf(response, sizeof(response), "%d %s", status, detail);
     bool sent = send(fd, response, strlen(response), MSG_NOSIGNAL) >= 0;
     if (sent && subscribe && slot >= 0 && status == 0) {
+      // The reply is the current state: record it so the next push to this
+      // subscriber is a change, and tell the others if it is one.
+      control_publish(detail);
       subscribers[slot].fd = fd;
       subscribers[slot].pending = false;
     } else {

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import queue
 import signal
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -140,10 +141,16 @@ with tempfile.TemporaryDirectory(prefix="bongocat-integration-") as directory:
                 if check(state):
                     return state
 
-        next_state(lambda s: s["hidden"] is False)
+        assert json.loads(lines.get(timeout=4))["hidden"] is False
         command("hide")
-        next_state(lambda s: s["hidden"] is True and
-                   not any(m["visible"] for m in s["monitors"]))
+        # The next line is the change: the first state is not repeated.
+        state = json.loads(lines.get(timeout=4))
+        assert state["hidden"] is True and \
+            not any(m["visible"] for m in state["monitors"]), state
+        # Hidden overlays still report when an emote ends.
+        assert command("emote", "heart").strip() == "ok"
+        next_state(lambda s: s["emote"] == "heart")
+        next_state(lambda s: s["emote"] is None)
         command("show")
         next_state(lambda s: s["hidden"] is False)
         assert command("emote", "heart").strip() == "ok"
@@ -157,6 +164,20 @@ with tempfile.TemporaryDirectory(prefix="bongocat-integration-") as directory:
         command("resume")
         watcher.kill()
         watcher.wait(timeout=3)
+
+        # Skins load on reload; a broken one is rejected.
+        skin = root / "skin"
+        skin.mkdir()
+        for pose in ("both-up", "left-down", "right-down", "both-down",
+                     "sleeping"):
+            shutil.copy(f"assets/svg/bongo-{pose}.svg", skin)
+        original = config.read_text()
+        config.write_text(original + f"skin_dir={skin}\n")
+        command("reload")
+        (skin / "bongo-sleeping.svg").unlink()
+        command("reload", success=False)
+        config.write_text(original)
+        command("reload")
 
         # Invalid, missing and replaced configurations reload transactionally.
         config.write_text("fps=invalid\n")

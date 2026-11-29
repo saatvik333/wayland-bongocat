@@ -42,6 +42,7 @@ static struct wp_fractional_scale_manager_v1 *fractional_manager;
 
 static const config_t *config;
 static bool hidden, paused, sleeping;
+static bool observed;  // A status subscriber watches the animation state
 static unsigned pending_paws;     // Pressed since the last step
 static unsigned pending_taps;     // Tapped on request: as drawn, unmapped
 static unsigned pending_presses;  // Presses since the last step
@@ -562,6 +563,10 @@ static bool render(overlay_t *overlay, unsigned paws, unsigned taps,
         overlay->shown_generation != overlay->generation) {
       draw(overlay, false);
     }
+    // Hidden overlays only need waking when a subscriber sees the change.
+    if (observed) {
+      earliest(deadline, animation);
+    }
     return true;
   }
   earliest(deadline, animation);
@@ -686,6 +691,10 @@ void wayland_set_hidden(bool value) {
 
 void wayland_set_sleeping(bool value) {
   sleeping = value;
+}
+
+void wayland_set_observed(bool value) {
+  observed = value;
 }
 
 void wayland_set_paused(bool value) {

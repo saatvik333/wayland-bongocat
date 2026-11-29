@@ -122,6 +122,10 @@ static void test_subscriber(const char *directory) {
   char frame[CONTROL_REPLY_MAX];
   TEST_ASSERT(recv(client, frame, sizeof(frame), MSG_DONTWAIT) == 11 &&
               memcmp(frame, "0 subscribe", 11) == 0);
+  // The reply counts as the newest state: repeating it sends nothing.
+  control_publish("subscribe");
+  TEST_ASSERT(recv(client, frame, sizeof(frame), MSG_DONTWAIT) < 0 &&
+              errno == EAGAIN);
   control_publish("{\"a\":1}");
   TEST_ASSERT(recv(client, frame, sizeof(frame), MSG_DONTWAIT) == 9 &&
               memcmp(frame, "0 {\"a\":1}", 9) == 0);

@@ -21,6 +21,9 @@ void wayland_set_hidden(bool value);
 void wayland_set_paused(bool value);
 // Scheduled sleep shows the sleeping frame.
 void wayland_set_sleeping(bool value);
+// While observed, hidden overlays still wake for animation changes that
+// wayland_status() reports.
+void wayland_set_observed(bool value);
 // Queues input from input_read(). Presses are ignored while paused; the held
 // paws always replace the previous ones.
 void wayland_add_input(const input_batch_t *batch);
