@@ -54,7 +54,7 @@ let
     idleAnimationInterval = [ "idle_animation_interval" (types.ints.between 0 3600) "20" "Average seconds between idle animations (blink, ear twitch, yawn), 0 disables them." ];
     frenzyThreshold = [ "frenzy_threshold" (types.ints.between 0 100) "10" "Key presses within one second that make the cat frantic, 0 disables it." ];
     skinDir = [ "skin_dir" types.str "built-in" "Directory of replacement SVG artwork (absolute or ~/)." ];
-    inputSources = [ "input_sources" (types.listOf (types.enum [ "keyboard" "mouse" "gamepad" ])) "keyboard" "Devices whose keys and buttons play the paws." ];
+    inputSources = [ "input_sources" (types.nonEmptyListOf (types.enum [ "keyboard" "mouse" "gamepad" ])) "keyboard" "Devices whose keys and buttons play the paws." ];
     enableHandMapping = [ "enable_hand_mapping" types.bool "true" "Map left/right keyboard halves to the left/right paw." ];
     enableScheduledSleep = [ "enable_scheduled_sleep" types.bool "false" "Sleep between sleepBegin and sleepEnd." ];
     sleepBegin = [ "sleep_begin" timeType "00:00" "Scheduled sleep start time (HH:MM)." ];

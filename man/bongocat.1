@@ -194,7 +194,9 @@ first monitor.
 .TP
 .BR input_sources " (keyboard, mouse, gamepad; default keyboard)"
 Comma-separated kinds of devices whose keys and buttons play the paws.
-Buttons of other kinds are ignored, even on selected devices.
+Buttons of other kinds are ignored, even on selected devices. Touchpads count
+as mice, but only physical clicks play a paw; tap-to-click is synthesized
+above the device and never reaches bongocat.
 .TP
 .B keyboard_device
 Device path inside

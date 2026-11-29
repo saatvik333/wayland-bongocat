@@ -41,7 +41,9 @@ bongocat --watch-config
 ```
 
 Every keyboard is used by default; `input_sources=keyboard,mouse,gamepad` adds
-mouse buttons and gamepads. `bongocat --list-devices` shows each input device,
+mouse buttons and gamepads. Touchpads count as mice, but only physical clicks
+play a paw: tap-to-click is synthesized by the compositor and never reaches
+the device. `bongocat --list-devices` shows each input device,
 marks keyboards, mice and gamepads, and prints `keyboard_name=` and
 `keyboard_device=` lines you can paste into the configuration to pick specific
 ones.
