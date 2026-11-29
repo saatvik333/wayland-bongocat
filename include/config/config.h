@@ -66,6 +66,7 @@ typedef struct {
   int fps;
   int keypress_duration;        // ms
   int idle_frame;               // Frame index shown while idle
+  char *skin_dir;               // Replacement artwork; NULL is built-in
   int test_animation_duration;  // ms
   int test_animation_interval;  // s, 0 disables
   int enable_hand_mapping;      // 0 picks a random paw per keypress

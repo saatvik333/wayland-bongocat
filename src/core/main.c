@@ -132,7 +132,8 @@ static bongocat_error_t force_monitor(config_t *settings) {
 static int reload(void) {
   config_t next;
   if (config_load(&next, config_path, true) != BONGOCAT_SUCCESS ||
-      force_monitor(&next) != BONGOCAT_SUCCESS) {
+      force_monitor(&next) != BONGOCAT_SUCCESS ||
+      animation_load_skin(next.skin_dir) != BONGOCAT_SUCCESS) {
     config_free(&next);
     bongocat_log_set_debug(config.enable_debug);
     bongocat_log_warning("Reload rejected; keeping current configuration");
@@ -327,8 +328,14 @@ static bool start_application(bool watch, bool toggle) {
   } else if (watch && !config_watcher_init(&watcher, config_path)) {
     bongocat_log_warning("Cannot watch %s; use --reload", config_path);
   }
-  if (animation_init() != BONGOCAT_SUCCESS ||
-      wayland_init(&config) != BONGOCAT_SUCCESS) {
+  if (animation_init() != BONGOCAT_SUCCESS) {
+    return false;
+  }
+  if (config.skin_dir &&
+      animation_load_skin(config.skin_dir) != BONGOCAT_SUCCESS) {
+    bongocat_log_warning("Using the built-in cat");
+  }
+  if (wayland_init(&config) != BONGOCAT_SUCCESS) {
     return false;
   }
   update_sleep_schedule();
@@ -463,11 +470,17 @@ int main(int argc, char **argv) {
   if (check || doctor) {
     config_t checked;
     bool valid = config_load(&checked, config_path, true) == BONGOCAT_SUCCESS;
-    config_free(&checked);
     printf("Config: %s (%s)\n",
            config_path ? config_path : "no file, using defaults",
            valid ? "valid" : "invalid");
     int failure = !valid;
+    if (valid && checked.skin_dir) {
+      bool skin = animation_load_skin(checked.skin_dir) == BONGOCAT_SUCCESS;
+      animation_cleanup();
+      printf("Skin: %s (%s)\n", checked.skin_dir, skin ? "valid" : "invalid");
+      failure |= !skin;
+    }
+    config_free(&checked);
     if (doctor) {
       failure |= device_failure | wayland_list_monitors(true);
     }

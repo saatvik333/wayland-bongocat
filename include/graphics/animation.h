@@ -56,6 +56,10 @@ typedef struct {
 // Parses the embedded artwork shared by every overlay.
 [[nodiscard]] bongocat_error_t animation_init(void);
 void animation_cleanup(void);
+// Replaces the artwork with the SVGs in dir, or the embedded set when dir is
+// NULL. A directory is always re-read. On failure, logs why and keeps the
+// current artwork.
+[[nodiscard]] bongocat_error_t animation_load_skin(const char *dir);
 
 void anim_reset(anim_state_t *state, const config_t *config, int64_t now);
 // Applies paws (PAW_* bits, already mapped for this overlay) and selects the

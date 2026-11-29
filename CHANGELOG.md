@@ -9,6 +9,9 @@ All notable changes to this project will be documented in this file.
 - **Colors** - `overlay_color` sets the bar color, and `cat_color`,
   `cat_outline_color`, `cat_accent_color` and `cat_impact_color` recolor the
   cat; all are allowed in `[monitor:NAME]` sections.
+- **Skins** - `skin_dir` loads replacement SVG artwork. The five poses are
+  required, other artwork is optional; `--check-config` validates it and
+  `--reload` re-reads it.
 
 ## [2.1.1] - 2026-10-26
 

@@ -87,6 +87,7 @@ cat_y_offset=0
 | `keypress_duration`       | 10-5000 ms                    | 100       | How long a paw stays down                     |
 | `enable_hand_mapping`     | 0/1                           | 1         | Left keyboard half plays the left paw; 0 picks a random paw |
 | `idle_frame`              | 0-4                           | 0         | Frame shown while idle                        |
+| `skin_dir`                | absolute or `~/` path         | built-in  | Directory of replacement artwork; see Skins   |
 | `idle_sleep_timeout`      | 0-3600 s                      | 0         | Sleep after this long without input; 0 disables |
 | `enable_scheduled_sleep`  | 0/1                           | 0         | Sleep between `sleep_begin` and `sleep_end`   |
 | `sleep_begin`, `sleep_end`| HH:MM                         | 00:00     | Daily sleep window; may cross midnight        |
@@ -123,6 +124,19 @@ fullscreen, even when focus moves to another monitor. Switching that monitor
 to an empty workspace shows it again; Niri reports where the empty workspace
 is, other compositors are assumed to switch the monitor that had focus. The
 `overlay` layer and `disable_fullscreen_hide=1` always stay visible.
+
+### Skins
+
+`skin_dir=~/.config/bongocat/skin` replaces the artwork with SVG files of the
+same names as [`assets/svg/`](assets/svg/). The five poses
+(`bongo-both-up.svg`, `bongo-left-down.svg`, `bongo-right-down.svg`,
+`bongo-both-down.svg`, `bongo-sleeping.svg`) are required; faces, effects and
+the ear twitch are optional and simply not drawn when missing. Every file must
+have the size of `bongo-both-up.svg` and stay under 1 MiB; faces and effects
+are drawn over the pose in the same coordinates. The colors white, black,
+`#f0abab` and `#db3636` follow the color settings. `bongocat --check-config`
+validates the skin, and `--reload` re-reads it; a broken skin at startup falls
+back to the built-in cat.
 
 ### Reloading
 

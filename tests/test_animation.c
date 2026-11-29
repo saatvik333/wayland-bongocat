@@ -4,8 +4,10 @@
 #include "test_helpers.h"
 
 #include <limits.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include <unistd.h>
 
 #define MS INT64_C(1000)  // Microseconds
 
@@ -180,6 +182,67 @@ static void test_rendering(void) {
   TEST_ASSERT(under[0] == 50 + (200 * 127 / 255) && under[3] == 255);
 }
 
+static void write_art(const char *dir, const char *name, int height) {
+  char path[256];
+  char text[256];
+  snprintf(path, sizeof(path), "%s/%s", dir, name);
+  snprintf(text, sizeof(text),
+           "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 %d\">"
+           "<rect width=\"100\" height=\"%d\" "
+           "style=\"fill: rgb(255, 255, 255);\"/></svg>",
+           height, height);
+  write_file(path, text);
+}
+
+static void test_skin(void) {
+  static const char *const POSES[] = {
+      "bongo-both-up.svg",   "bongo-left-down.svg", "bongo-right-down.svg",
+      "bongo-both-down.svg", "bongo-sleeping.svg",
+  };
+  char dir[] = "/tmp/bongocat-skin-XXXXXX";
+  TEST_ASSERT(mkdtemp(dir));
+  for (size_t i = 0; i < sizeof(POSES) / sizeof(POSES[0]); i++) {
+    write_art(dir, POSES[i], 50);
+  }
+  TEST_ASSERT(animation_init() == BONGOCAT_SUCCESS);
+  TEST_ASSERT(animation_load_skin(dir) == BONGOCAT_SUCCESS);
+  TEST_ASSERT(animation_aspect() == 2.0F);
+  // Optional art a skin lacks is not drawn.
+  frame_cache_t cache = {0};
+  frame_key_t key = {.width = 100, .height = 50};
+  bool rebuilt;
+  TEST_ASSERT(frame_cache_update(&cache, &key, &rebuilt) && rebuilt);
+  TEST_ASSERT(cache.frames[ART_BOTH_UP].data &&
+              !cache.frames[ART_FACE_BLINK].data);
+
+  // A missing pose or a mismatched size keeps the current skin.
+  char path[256];
+  snprintf(path, sizeof(path), "%s/bongo-sleeping.svg", dir);
+  TEST_ASSERT(unlink(path) == 0);
+  TEST_ASSERT(animation_load_skin(dir) == BONGOCAT_ERROR_CONFIG);
+  TEST_ASSERT(animation_aspect() == 2.0F);
+  write_art(dir, "bongo-sleeping.svg", 50);
+  write_art(dir, "bongo-ear-twitch.svg", 60);
+  TEST_ASSERT(animation_load_skin(dir) == BONGOCAT_ERROR_CONFIG);
+  TEST_ASSERT(frame_cache_update(&cache, &key, &rebuilt) && !rebuilt);
+
+  // Loading the built-in cat invalidates caches of the skin.
+  TEST_ASSERT(animation_load_skin(NULL) == BONGOCAT_SUCCESS);
+  TEST_ASSERT(animation_aspect() == 500.0F / 277.0F);
+  TEST_ASSERT(frame_cache_update(&cache, &key, &rebuilt) && rebuilt);
+  TEST_ASSERT(cache.frames[ART_FACE_BLINK].data);
+  frame_cache_free(&cache);
+  animation_cleanup();
+
+  snprintf(path, sizeof(path), "%s/bongo-ear-twitch.svg", dir);
+  TEST_ASSERT(unlink(path) == 0);
+  for (size_t i = 0; i < sizeof(POSES) / sizeof(POSES[0]); i++) {
+    snprintf(path, sizeof(path), "%s/%s", dir, POSES[i]);
+    TEST_ASSERT(unlink(path) == 0);
+  }
+  TEST_ASSERT(rmdir(dir) == 0);
+}
+
 int main(void) {
   setenv("TZ", "UTC", 1);
   tzset();
@@ -188,5 +251,6 @@ int main(void) {
   test_test_animation();
   test_schedule();
   test_rendering();
+  test_skin();
   return 0;
 }

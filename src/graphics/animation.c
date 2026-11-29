@@ -4,11 +4,19 @@
 #include "graphics/paw_frame.h"
 #include "utils/error.h"
 
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
+
+#define SKIN_FILE_MAX (1024 * 1024)
 
 #define NANOSVG_IMPLEMENTATION
 #define NANOSVGRAST_IMPLEMENTATION
@@ -116,13 +124,83 @@ static bool parse_art(char *text, art_t *out) {
   return true;
 }
 
-static bool load_art(art_t out[NUM_ART]) {
+// Reads one skin file into *out; a missing optional file leaves it empty.
+// Returns NULL on success, else why the file was rejected.
+static const char *read_skin_file(const char *dir, int index, art_t *out) {
+  char path[PATH_MAX];
+  int length = snprintf(path, sizeof(path), "%s/%s", dir, ART_FILES[index]);
+  if (length < 0 || (size_t)length >= sizeof(path)) {
+    return "path too long";
+  }
+  // Symlinks are followed: home-manager links skin files. O_NONBLOCK keeps
+  // a FIFO from blocking the open; fstat rejects it.
+  int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+  if (fd < 0) {
+    return errno == ENOENT && index >= NUM_POSES ? NULL : strerror(errno);
+  }
+  const char *reason = NULL;
+  char *text = NULL;
+  struct stat info;
+  if (fstat(fd, &info) < 0) {
+    reason = strerror(errno);
+  } else if (!S_ISREG(info.st_mode)) {
+    reason = "not a regular file";
+  } else if (info.st_size > SKIN_FILE_MAX) {
+    reason = "larger than 1 MiB";
+  } else if (!(text = malloc((size_t)info.st_size + 1))) {
+    reason = "out of memory";
+  } else {
+    size_t done = 0;
+    while (!reason && done < (size_t)info.st_size) {
+      ssize_t got = read(fd, text + done, (size_t)info.st_size - done);
+      if (got > 0) {
+        done += (size_t)got;
+      } else if (got == 0) {
+        reason = "file shrank while reading";
+      } else if (errno != EINTR) {
+        reason = strerror(errno);
+      }
+    }
+    text[done] = '\0';
+  }
+  close(fd);
+  if (!reason && !parse_art(text, out)) {
+    reason = "out of memory";
+  }
+  free(text);
+  return reason;
+}
+
+// Loads every artwork from dir, or the embedded set when dir is NULL. Each
+// must match the size of bongo-both-up.svg; poses are required.
+static bool load_art(art_t out[NUM_ART], const char *dir) {
   for (int i = 0; i < NUM_ART; i++) {
-    char *copy = strdup(ASSETS[i]);
-    bool parsed = copy && parse_art(copy, &out[i]);
-    free(copy);
-    if (!parsed || out[i].svg->width <= 0 || out[i].svg->height <= 0) {
-      bongocat_log_error("Failed to parse embedded %s", ART_FILES[i]);
+    const char *reason = NULL;
+    if (dir) {
+      reason = read_skin_file(dir, i, &out[i]);
+    } else {
+      char *copy = strdup(ASSETS[i]);
+      reason = copy && parse_art(copy, &out[i]) ? NULL : "out of memory";
+      free(copy);
+    }
+    const NSVGimage *svg = out[i].svg;
+    const NSVGimage *base = out[ART_BOTH_UP].svg;
+    char message[128];
+    // svg is NULL for an absent optional file.
+    if (!reason && svg && (svg->width <= 0 || svg->height <= 0)) {
+      reason = "not an SVG image";
+    } else if (!reason && svg &&
+               (fabsf(svg->width - base->width) > 0.5F ||
+                fabsf(svg->height - base->height) > 0.5F)) {
+      snprintf(message, sizeof(message),
+               "size %.1fx%.1f differs from bongo-both-up.svg (%.1fx%.1f)",
+               (double)svg->width, (double)svg->height, (double)base->width,
+               (double)base->height);
+      reason = message;
+    }
+    if (reason) {
+      bongocat_log_error("Skin %s/%s: %s", dir ? dir : "(built-in)",
+                         ART_FILES[i], reason);
       free_art(out);
       return false;
     }
@@ -139,7 +217,7 @@ void animation_cleanup(void) {
 }
 
 bongocat_error_t animation_init(void) {
-  if (!load_art(art)) {
+  if (!load_art(art, NULL)) {
     animation_cleanup();
     return BONGOCAT_ERROR_MEMORY;
   }
@@ -153,6 +231,22 @@ bongocat_error_t animation_init(void) {
   struct timespec seed;
   clock_gettime(CLOCK_MONOTONIC, &seed);
   random_state = ((uint32_t)seed.tv_sec ^ (uint32_t)seed.tv_nsec) | 1U;
+  return BONGOCAT_SUCCESS;
+}
+
+bongocat_error_t animation_load_skin(const char *dir) {
+  if (!dir && skin_embedded) {
+    return BONGOCAT_SUCCESS;
+  }
+  art_t loaded[NUM_ART] = {0};
+  if (!load_art(loaded, dir)) {
+    return dir ? BONGOCAT_ERROR_CONFIG : BONGOCAT_ERROR_MEMORY;
+  }
+  free_art(art);
+  memcpy(art, loaded, sizeof(art));
+  skin_embedded = !dir;
+  skin_id++;
+  bongocat_log_info("Skin: %s", dir ? dir : "built-in");
   return BONGOCAT_SUCCESS;
 }
 

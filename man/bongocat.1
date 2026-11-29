@@ -176,6 +176,15 @@ paw.
 .BR idle_frame " (0\(en4, default 0)"
 Frame shown while idle.
 .TP
+.B skin_dir
+Directory of replacement SVG artwork, absolute or starting with
+.BR ~/ ;
+empty uses the built-in cat. The five pose files of the built-in set are
+required, other files are optional, and each must match the size of
+.I bongo-both-up.svg
+and stay under 1 MiB. A broken skin at startup falls back to the built-in cat;
+reloads with a broken skin are rejected.
+.TP
 .BR test_animation_interval ", " test_animation_duration " (default 0 s, 200 ms)"
 Tap a paw every interval without input; 0 disables.
 .TP

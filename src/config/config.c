@@ -26,6 +26,7 @@ typedef enum {
   KEY_MONITORS,
   KEY_DEVICE,
   KEY_NAME,
+  KEY_PATH,
   KEY_OBSOLETE,
 } key_kind_t;
 
@@ -72,6 +73,7 @@ static const key_spec_t KEYS[] = {
   {"fps",                     KEY_INT,  FIELD(fps),                    1, 120, NULL},
   {"keypress_duration",       KEY_INT,  FIELD(keypress_duration),   10, 5000, NULL},
   {"idle_frame",              KEY_INT,  FIELD(idle_frame),  0, NUM_POSES - 1, NULL},
+  {"skin_dir",                KEY_PATH, FIELD(skin_dir),               0, 0, NULL},
   {"test_animation_duration", KEY_INT, FIELD(test_animation_duration), 10, 5000,
                                                                              NULL},
   {"test_animation_interval", KEY_INT, FIELD(test_animation_interval), 0, 3600,
@@ -276,6 +278,41 @@ static bongocat_error_t parse_monitors(config_t *config, char *value) {
   return BONGOCAT_SUCCESS;
 }
 
+// Absolute or ~/ path; empty clears it. The last occurrence wins.
+static bongocat_error_t parse_path(parser_t *parser, const key_spec_t *spec,
+                                   char **field, const char *value) {
+  char *path = NULL;
+  if (!*value) {
+    free(*field);
+    *field = NULL;
+    return BONGOCAT_SUCCESS;
+  }
+  if (strncmp(value, "~/", 2) == 0) {
+    const char *home = getenv("HOME");
+    if (!home || !*home) {
+      report(parser, true, spec->name, "cannot expand ~ without HOME");
+      return BONGOCAT_SUCCESS;
+    }
+    size_t size = strlen(home) + strlen(value);  // '~' makes room for NUL
+    path = malloc(size);
+    if (!path) {
+      return BONGOCAT_ERROR_MEMORY;
+    }
+    snprintf(path, size, "%s%s", home, value + 1);
+  } else if (*value == '/') {
+    path = strdup(value);
+    if (!path) {
+      return BONGOCAT_ERROR_MEMORY;
+    }
+  } else {
+    report(parser, true, spec->name, "expected an absolute path or ~/");
+    return BONGOCAT_SUCCESS;
+  }
+  free(*field);
+  *field = path;
+  return BONGOCAT_SUCCESS;
+}
+
 static bongocat_error_t set_global(parser_t *parser, config_t *config,
                                    const key_spec_t *spec, char *value) {
   int number;
@@ -307,6 +344,9 @@ static bongocat_error_t set_global(parser_t *parser, config_t *config,
                   value);
   case KEY_NAME:
     return append(&config->keyboard_names, &config->num_keyboard_names, value);
+  case KEY_PATH:
+    return parse_path(parser, spec, (char **)((char *)config + spec->offset),
+                      value);
   case KEY_OBSOLETE:
     report(parser, false, spec->name, "obsolete setting is ignored");
     return BONGOCAT_SUCCESS;
@@ -454,6 +494,7 @@ void config_free(config_t *config) {
   free_strings(&config->monitors, &config->num_monitors);
   free_strings(&config->keyboard_devices, &config->num_keyboard_devices);
   free_strings(&config->keyboard_names, &config->num_keyboard_names);
+  free(config->skin_dir);
   *config = (config_t){0};
 }
 

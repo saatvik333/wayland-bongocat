@@ -136,6 +136,8 @@ static void test_invalid_lines(void) {
       "cat_color=#FF880\n",
       "cat_color=red\n",
       "cat_color=#GG0000\n",
+      "skin_dir=relative\n",
+      "[monitor:A]\nskin_dir=/skins\n",
   };
   for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
     config_t config = load(invalid[i], true, BONGOCAT_ERROR_CONFIG);
@@ -158,6 +160,18 @@ static void test_obsolete_keys(void) {
   // Older configs keep loading, even strictly.
   config_t config = load("enable_antialiasing=1\nhotplug_scan_interval=30\n",
                          true, BONGOCAT_SUCCESS);
+  config_free(&config);
+}
+
+static void test_skin_dir(void) {
+  setenv("HOME", "/home/test", 1);
+  config_t config =
+      load("skin_dir=/first\nskin_dir=~/skins\n", true, BONGOCAT_SUCCESS);
+  TEST_ASSERT(config.skin_dir &&
+              strcmp(config.skin_dir, "/home/test/skins") == 0);
+  config_free(&config);
+  config = load("skin_dir=/first\nskin_dir=\n", true, BONGOCAT_SUCCESS);
+  TEST_ASSERT(!config.skin_dir);
   config_free(&config);
 }
 
@@ -207,6 +221,7 @@ int main(void) {
   test_crlf();
   test_invalid_lines();
   test_obsolete_keys();
+  test_skin_dir();
   test_monitor_sections();
   unlink(path);
   return 0;
