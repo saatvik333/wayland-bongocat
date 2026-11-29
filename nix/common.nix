@@ -22,6 +22,7 @@ let
     };
 
   timeType = types.strMatching "([01][0-9]|2[0-3]):[0-5][0-9]";
+  colorType = types.strMatching "#?[0-9A-Fa-f]{6}";
 
   # Options valid both globally and inside `[monitor:NAME]` sections.
   # name = [ configKey type binaryDefault description ]
@@ -37,16 +38,23 @@ let
     mirrorX = [ "mirror_x" types.bool "false" "Flip the cat horizontally." ];
     mirrorY = [ "mirror_y" types.bool "false" "Flip the cat vertically." ];
     disableFullscreenHide = [ "disable_fullscreen_hide" types.bool "false" "Keep the overlay visible over fullscreen windows." ];
+    overlayColor = [ "overlay_color" colorType "#000000" "Overlay background color (#RRGGBB); its opacity is overlayOpacity." ];
+    catColor = [ "cat_color" colorType "#ffffff" "Color replacing the cat's white (#RRGGBB)." ];
+    catOutlineColor = [ "cat_outline_color" colorType "#000000" "Color replacing the cat's black outline (#RRGGBB)." ];
+    catAccentColor = [ "cat_accent_color" colorType "#f0abab" "Color replacing the pink of paw pads and hearts (#RRGGBB)." ];
+    catImpactColor = [ "cat_impact_color" colorType "#db3636" "Color replacing the red of impact lines (#RRGGBB)." ];
   };
 
   # Options valid only globally.
   globalSettings = {
     followActiveMonitor = [ "follow_active_monitor" types.bool "true" "With automatic monitor selection, move the overlay to the focused output." ];
     fps = [ "fps" (types.ints.between 1 120) "60" "Animation frame rate." ];
-    keypressDuration = [ "keypress_duration" (types.ints.between 10 5000) "100" "Duration of the keypress animation in milliseconds." ];
+    keypressDuration = [ "keypress_duration" (types.ints.between 10 5000) "100" "Minimum milliseconds a paw stays down after a press; held keys keep it down." ];
     idleFrame = [ "idle_frame" (types.ints.between 0 4) "0" "Frame shown while idle." ];
-    testAnimationDuration = [ "test_animation_duration" (types.ints.between 10 5000) "200" "Duration of the test animation in milliseconds." ];
-    testAnimationInterval = [ "test_animation_interval" (types.ints.between 0 3600) "0" "Seconds between test animations, 0 disables them." ];
+    idleAnimationInterval = [ "idle_animation_interval" (types.ints.between 0 3600) "20" "Average seconds between idle animations (blink, ear twitch, yawn), 0 disables them." ];
+    frenzyThreshold = [ "frenzy_threshold" (types.ints.between 0 100) "10" "Key presses within one second that make the cat frantic, 0 disables it." ];
+    skinDir = [ "skin_dir" types.str "built-in" "Directory of replacement SVG artwork (absolute or ~/)." ];
+    inputSources = [ "input_sources" (types.listOf (types.enum [ "keyboard" "mouse" "gamepad" ])) "keyboard" "Devices whose keys and buttons play the paws." ];
     enableHandMapping = [ "enable_hand_mapping" types.bool "true" "Map left/right keyboard halves to the left/right paw." ];
     enableScheduledSleep = [ "enable_scheduled_sleep" types.bool "false" "Sleep between sleepBegin and sleepEnd." ];
     sleepBegin = [ "sleep_begin" timeType "00:00" "Scheduled sleep start time (HH:MM)." ];
@@ -60,7 +68,14 @@ let
     setting (builtins.elemAt spec 1) "${builtins.elemAt spec 3} Unset uses the binary default (${builtins.elemAt spec 2})."
   );
 
-  renderValue = value: if builtins.isBool value then (if value then "1" else "0") else toString value;
+  renderValue =
+    value:
+    if builtins.isBool value then
+      (if value then "1" else "0")
+    else if builtins.isList value then
+      lib.concatStringsSep "," value
+    else
+      toString value;
 
   # Render the non-null entries of `values` as `key=value` lines.
   renderSettings =
@@ -117,6 +132,8 @@ in
   imports = [
     (removed "enableAntialiasing" "It had no effect.")
     (removed "hotplugScanInterval" "Input hotplug is detected instantly via inotify.")
+    (removed "testAnimationDuration" "Replaced by idleAnimationInterval.")
+    (removed "testAnimationInterval" "Replaced by idleAnimationInterval.")
   ];
 
   options.programs.wayland-bongocat = mkSettingOptions (appearanceSettings // globalSettings) // {

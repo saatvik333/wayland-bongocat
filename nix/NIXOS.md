@@ -76,11 +76,15 @@ All options live under `programs.wayland-bongocat`.
 
 Appearance: `catHeight`, `catXOffset`, `catYOffset`, `catAlign`, `mirrorX`,
 `mirrorY`, `overlayHeight`, `overlayOpacity`, `overlayPosition`, `layer`,
-`disableFullscreenHide`.
+`disableFullscreenHide`, and the `#RRGGBB` colors `overlayColor`, `catColor`,
+`catOutlineColor`, `catAccentColor`, `catImpactColor`.
 
-Behaviour: `fps`, `keypressDuration`, `idleFrame`, `testAnimationDuration`,
-`testAnimationInterval`, `enableHandMapping`, `enableScheduledSleep`,
+Behaviour: `fps`, `keypressDuration`, `idleFrame`, `idleAnimationInterval`,
+`frenzyThreshold`, `skinDir`, `inputSources` (a list of `"keyboard"`,
+`"mouse"`, `"gamepad"`), `enableHandMapping`, `enableScheduledSleep`,
 `sleepBegin`, `sleepEnd` (`HH:MM`), `idleSleepTimeout`, `enableDebug`.
+`testAnimationDuration` and `testAnimationInterval` were removed; use
+`idleAnimationInterval`.
 
 These settings default to `null`. Unset settings are not written to the
 generated config, so the binary's built-in defaults apply (see `man bongocat`
