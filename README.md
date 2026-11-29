@@ -5,10 +5,10 @@
 A bongo cat that lives on your screen edge and drums along as you type, click
 and play.
 
-[![CI](https://img.shields.io/github/actions/workflow/status/saatvik333/wayland-bongocat/ci.yml?branch=main&style=flat&label=CI&labelColor=333333&color=555555)](https://github.com/saatvik333/wayland-bongocat/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/saatvik333/wayland-bongocat?style=flat&label=release&labelColor=333333&color=555555)](https://github.com/saatvik333/wayland-bongocat/releases)
-[![AUR](https://img.shields.io/aur/version/bongocat?style=flat&label=AUR&labelColor=333333&color=555555)](https://aur.archlinux.org/packages/bongocat)
-[![License](https://img.shields.io/badge/license-MIT-555555?style=flat&labelColor=333333)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/saatvik333/wayland-bongocat/ci.yml?branch=main&style=flat-square&label=CI&labelColor=313244&color=a6e3a1)](https://github.com/saatvik333/wayland-bongocat/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/saatvik333/wayland-bongocat?style=flat-square&label=release&labelColor=313244&color=b4befe)](https://github.com/saatvik333/wayland-bongocat/releases)
+[![AUR](https://img.shields.io/aur/version/bongocat?style=flat-square&label=AUR&labelColor=313244&color=cba6f7)](https://aur.archlinux.org/packages/bongocat)
+[![License](https://img.shields.io/badge/license-MIT-f9e2af?style=flat-square&labelColor=313244)](LICENSE)
 
 <img src="assets/preview.gif" width="720" alt="Bongo cat drumming to key presses, sweating through a typing frenzy, playing the heart, sparkle, surprise and cheer emotes, then switching between Tokyo Night, Gruvbox and Catppuccin colors">
 
