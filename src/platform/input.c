@@ -253,6 +253,7 @@ typedef struct {
   char path[64];
   unsigned long down[KEY_WORDS];   // Counted codes currently down
   uint16_t held_left, held_right;  // Codes down per paw
+  bool hat[2];                     // D-pad hat axes off centre
   bool dropped;                    // Discarding events until SYN_REPORT
 } device_t;
 
@@ -378,6 +379,16 @@ static void set_down(device_t *device, unsigned code, bool down) {
   }
 }
 
+// Gamepads that report the d-pad as a hat (ABS_HAT0X/Y) play the left paw,
+// like d-pad buttons. Returns the index of a counted hat axis, or -1.
+static int hat_axis(const helper_t *helper, const struct input_event *event) {
+  if (event->type != EV_ABS || !(helper->sources & SOURCE_GAMEPAD) ||
+      (event->code != ABS_HAT0X && event->code != ABS_HAT0Y)) {
+    return -1;
+  }
+  return event->code == ABS_HAT0X ? 0 : 1;
+}
+
 // Rebuilds the down state from the kernel after dropped events. Without it,
 // every code counts as released.
 static void resync(const helper_t *helper, device_t *device) {
@@ -393,6 +404,14 @@ static void resync(const helper_t *helper, device_t *device) {
       set_down(device, code, true);
     }
   }
+  for (int axis = 0; axis < 2; axis++) {
+    struct input_absinfo info = {0};
+    device->hat[axis] =
+        (helper->sources & SOURCE_GAMEPAD) &&
+        ioctl(device->fd, EVIOCGABS(axis ? ABS_HAT0Y : ABS_HAT0X), &info) >=
+            0 &&
+        info.value != 0;
+  }
 }
 
 // Applies one read of events; returns the paws pressed and counts presses.
@@ -406,11 +425,24 @@ static unsigned process_events(const helper_t *helper, device_t *device,
       if (event->type == EV_SYN && event->code == SYN_REPORT) {
         device->dropped = false;
         resync(helper, device);
+        // Reading the state flushed the kernel queue: the rest of this read
+        // predates the snapshot, and applying it could strand a held paw.
+        break;
       }
       continue;
     }
     if (event->type == EV_SYN && event->code == SYN_DROPPED) {
       device->dropped = true;
+      continue;
+    }
+    int axis = hat_axis(helper, event);
+    if (axis >= 0) {
+      bool active = event->value != 0;
+      if (active && !device->hat[axis]) {
+        (*presses)++;
+        paws |= PAW_LEFT;
+      }
+      device->hat[axis] = active;
       continue;
     }
     if (event->type != EV_KEY ||
@@ -436,7 +468,8 @@ static uint32_t held_paws(const helper_t *helper) {
   for (size_t i = 0; i < MAX_DEVICES; i++) {
     const device_t *device = &helper->devices[i];
     if (device->fd >= 0) {
-      held |= (device->held_left ? PAW_LEFT : 0U) |
+      held |= (device->held_left || device->hat[0] || device->hat[1] ? PAW_LEFT
+                                                                     : 0U) |
               (device->held_right ? PAW_RIGHT : 0U);
     }
   }

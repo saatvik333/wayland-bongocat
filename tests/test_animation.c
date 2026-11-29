@@ -64,6 +64,14 @@ static void test_holds(void) {
   TEST_ASSERT(state.pose == ART_LEFT_DOWN);
   TEST_ASSERT(step(&state, &config, 0, 1300 * MS) == 0);
   TEST_ASSERT(state.pose == ART_BOTH_UP);
+
+  // Idle sleep counts from the release of a long hold, not the press.
+  config.idle_sleep_timeout = 10;
+  anim_reset(&state, &config, 0);
+  input = (anim_step_t){.now = 0, .held = PAW_LEFT};
+  anim_step(&state, &config, PAW_LEFT, &input);
+  TEST_ASSERT(step(&state, &config, 0, 9500 * MS) == 19500 * MS);
+  TEST_ASSERT(!state.asleep);
 }
 
 static void test_sleep(void) {

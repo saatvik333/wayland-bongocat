@@ -176,6 +176,37 @@ static void test_messages(void) {
   message = receive(sockets[1]);
   TEST_ASSERT(message.paws == 0 && message.held == 0);
 
+  // Events read after the resync predate the snapshot and are skipped: the
+  // matching release was flushed with the kernel queue.
+  feed(&helper, keyboard[1], press, 1);
+  TEST_ASSERT(receive(sockets[1]).held == PAW_LEFT);
+  const struct input_event stale[] = {
+      {.type = EV_SYN, .code = SYN_DROPPED},
+      {.type = EV_SYN, .code = SYN_REPORT},
+      {.type = EV_KEY, .code = KEY_A, .value = 1},
+      {.type = EV_SYN, .code = SYN_REPORT},
+  };
+  feed(&helper, keyboard[1], stale, 4);
+  message = receive(sockets[1]);
+  TEST_ASSERT(message.paws == 0 && message.held == 0);
+
+  // A d-pad hat plays the left paw while off centre, for gamepads only.
+  const struct input_event hat_on = {
+      .type = EV_ABS, .code = ABS_HAT0X, .value = -1};
+  feed(&helper, keyboard[1], &hat_on, 1);
+  input_message_t none;
+  TEST_ASSERT(recv(sockets[1], &none, sizeof(none), MSG_DONTWAIT) < 0);
+  helper.sources = SOURCE_GAMEPAD;
+  feed(&helper, keyboard[1], &hat_on, 1);
+  message = receive(sockets[1]);
+  TEST_ASSERT(message.paws == PAW_LEFT && message.presses == 1 &&
+              message.held == PAW_LEFT);
+  const struct input_event hat_off = {.type = EV_ABS, .code = ABS_HAT0X};
+  feed(&helper, keyboard[1], &hat_off, 1);
+  message = receive(sockets[1]);
+  TEST_ASSERT(message.paws == 0 && message.held == 0);
+  helper.sources = SOURCE_KEYBOARD;
+
   // The renderer side accumulates batches and rejects invalid bits.
   helper_fd = sockets[1];
   helper_pid = -1;

@@ -676,6 +676,7 @@ static void take_input(anim_state_t *state, const config_t *config,
                        unsigned paws, const anim_step_t *step) {
   int64_t now = step->now;
   if (step->sleeping) {
+    state->held = 0;
     return;
   }
   if (paws) {
@@ -691,9 +692,15 @@ static void take_input(anim_state_t *state, const config_t *config,
   *slot = step->presses > (unsigned)(UINT16_MAX - *slot)
               ? UINT16_MAX
               : (uint16_t)(*slot + step->presses);
-  if (step->held) {
-    state->last_input = now;  // A held key keeps the cat awake
+  // A held key keeps the cat awake, and its release counts as input: no
+  // step runs during a long hold.
+  if (step->held != state->held) {
+    state->last_input = now;
+    state->next_idle = idle_after(config, now);
+  } else if (step->held) {
+    state->last_input = now;
   }
+  state->held = step->held;
 }
 
 // Picks the face and effect over the pose: an idle animation while idle,

@@ -63,6 +63,7 @@ typedef struct {
   int effect;                 // ART_* drawn over the face, or ART_NONE
   bool frenzy;                // Typing faster than frenzy_threshold
   bool asleep;                // Showing the sleeping cat
+  unsigned held;              // PAW_* held at the last step
 } anim_state_t;
 
 // Inputs shared by every overlay for one animation step.
