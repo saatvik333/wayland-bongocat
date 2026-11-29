@@ -556,7 +556,10 @@ static bool render(overlay_t *overlay, unsigned paws, unsigned taps,
     paws = paw_apply_mirror(paws, overlay->look.mirror_x);
     local.held = paw_apply_mirror(step->held, overlay->look.mirror_x);
   }
-  int64_t animation = anim_step(&overlay->anim, config, paws | taps, &local);
+  // Taps name paws as drawn; mirroring keeps them on that side of the screen.
+  int64_t animation =
+      anim_step(&overlay->anim, config,
+                paws | paw_apply_mirror(taps, overlay->look.mirror_x), &local);
   bool visible = overlay_visible(overlay);
   if (!visible) {
     if (overlay->shown_visible ||
@@ -735,21 +738,28 @@ void wayland_emote(int emote) {
 
 void wayland_status(wayland_status_t *status) {
   *status = (wayland_status_t){.emote = EMOTE_NONE};
-  int64_t now = monotonic_us();
+  // Hidden overlays are not stepped when nobody watches them, so the report
+  // steps a copy of each overlay's state to now.
+  anim_step_t step = {
+      .now = monotonic_us(), .paused = paused, .sleeping = sleeping};
   for (size_t i = 0; i < MAX_OUTPUTS; i++) {
     const overlay_t *overlay = &overlays[i];
     if (!overlay->surface) {
       continue;
     }
+    anim_state_t anim = overlay->anim;
+    step.held = config->enable_hand_mapping
+                    ? paw_apply_mirror(pending_held, overlay->look.mirror_x)
+                    : 0;
+    anim_step(&anim, config, 0, &step);
     status->overlays[status->num_overlays].name = outputs[i].name;
     status->overlays[status->num_overlays].visible =
         overlay->configured && overlay_visible(overlay);
     status->num_overlays++;
-    status->asleep |= overlay->anim.asleep;
-    status->frenzy |= overlay->anim.frenzy;
-    if (status->emote == EMOTE_NONE && overlay->anim.emote != EMOTE_NONE &&
-        now < overlay->anim.emote_until) {
-      status->emote = overlay->anim.emote;
+    status->asleep |= anim.asleep;
+    status->frenzy |= anim.frenzy;
+    if (status->emote == EMOTE_NONE) {
+      status->emote = anim.emote;
     }
   }
 }

@@ -7,11 +7,11 @@ bongocat \- bongo cat overlay for Wayland that plays along with the keyboard
 .SH DESCRIPTION
 .B bongocat
 shows an animated cat in a bar on wlr-layer-shell compositors. Its paws follow
-key presses on every keyboard, including keyboards connected later. Only one
-instance runs per user.
+key presses on every keyboard, including keyboards connected later, and
+optionally mouse buttons and gamepads. Only one instance runs per user.
 .PP
-Keyboards are read by a helper process that reports only which paw to move,
-never which key was pressed. Reading
+Input devices are read by a helper process that reports only which paw to
+move, never which key was pressed. Reading
 .I /dev/input
 requires membership in the
 .B input

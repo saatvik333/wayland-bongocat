@@ -24,8 +24,10 @@ Runtime dependencies are `libwayland-client`, libc and Linux evdev.
 3. `wayland_dispatch()` reads display events; every other source is handled
    only when its descriptor fired or its deadline passed.
 
-An idle cat has no deadline at all, so it sleeps in `poll()` until something
-happens. Scheduled sleep uses a `CLOCK_REALTIME` timerfd armed for the next
+With `idle_animation_interval=0` an idle cat has no deadline at all, so it
+sleeps in `poll()` until something happens; otherwise its only deadline is the
+next blink, ear twitch or yawn, 10-30 s away by default. Scheduled sleep uses a
+`CLOCK_REALTIME` timerfd armed for the next
 boundary, which also fires correctly after suspend or clock changes. When the
 Wayland socket is full, the renderer stops queueing requests and waits for
 `POLLOUT` while controls keep working.
@@ -56,10 +58,13 @@ drawing.
 
 ## Animation (`graphics/animation.c`)
 
-The artwork is embedded with `.incbin` (`src/graphics/assets.S`) and parsed
-once: five poses that fill the cat rectangle, an ear-twitch pose, and faces
-and effects drawn over a pose. Each overlay rasterizes them at its own size and
-orientation into a `frame_cache_t`; overlays are cropped to what they paint.
+The artwork is embedded with `.incbin` (`src/graphics/assets.S`) and parsed at
+startup; `skin_dir` replaces it on start and on each reload. It holds five
+poses that fill the cat rectangle, an ear-twitch pose, and faces and effects
+drawn over a pose. Each overlay rasterizes them at its own size, orientation
+and palette into a `frame_cache_t`, keyed by those and the skin; every
+rasterization recolors from the parsed original colors, and overlays are
+cropped to what they paint.
 `anim_step()` depends only on the overlay's `anim_state_t`, the configuration,
 the paws pressed and held since the last turn, the press count, and the time;
 besides the random choice of idle animations it has no side effects. It picks

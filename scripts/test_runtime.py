@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import select
 import signal
 import shutil
 import socket
@@ -243,6 +244,8 @@ with tempfile.TemporaryDirectory(prefix="bongocat-integration-") as directory:
         # Subscribers end successfully when the instance stops.
         watcher = subprocess.Popen([binary, "--subscribe"], env=env,
                                    stdout=subprocess.PIPE, text=True)
+        ready, _, _ = select.select([watcher.stdout], [], [], 4)
+        assert ready, "subscriber printed no state"
         assert json.loads(watcher.stdout.readline())["paused"] is False
 
         # Signals exit cleanly, keep the lock inode and reap the helper.

@@ -164,7 +164,7 @@ in
       type = types.listOf types.str;
       default = [ ];
       example = [ "/dev/input/by-id/usb-Example_Keyboard-event-kbd" ];
-      description = "Explicit input device paths (must start with /dev/input/; by-id and by-path aliases work). With no devices and no names, accessible keyboards are detected automatically. Run `bongocat --list-devices` to see candidates.";
+      description = "Explicit input device paths (must start with /dev/input/; by-id and by-path aliases work). With no devices and no names, every accessible device of the inputSources kinds is used. Run `bongocat --list-devices` to see candidates.";
     };
 
     inputDeviceNames = lib.mkOption {
