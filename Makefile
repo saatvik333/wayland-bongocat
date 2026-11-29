@@ -77,7 +77,7 @@ $(OUT)/obj/graphics/assets.o: src/graphics/assets.S $(ASSETS)
 # TESTS
 # =============================================================================
 
-TESTS := animation config control fullscreen input nanosvg paw_frame scale
+TESTS := animation config control fullscreen input json nanosvg paw_frame scale
 TEST_BINARIES := $(TESTS:%=$(OUT)/tests/test_%)
 TEST_CFLAGS = $(PROJECT_CFLAGS) $(TEST_TYPE_CFLAGS) $(CFLAGS)
 
@@ -93,6 +93,7 @@ test_fullscreen_LIBS := -lwayland-client \
 	-Wl,--wrap=wl_proxy_get_version,--wrap=wl_proxy_marshal_flags
 test_input_SOURCES := src/utils/error.c
 test_input_LIBS := -Wl,--wrap=ioctl,--wrap=stat
+test_json_SOURCES := src/utils/json.c
 
 .SECONDEXPANSION:
 $(OUT)/tests/test_%: tests/test_%.c $$(test_$$*_SOURCES) $(SOURCES) \

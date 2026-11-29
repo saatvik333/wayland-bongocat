@@ -1,7 +1,7 @@
 # Bongo Cat Wayland Overlay
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
-[![Version](https://img.shields.io/badge/version-2.1.1-blue.svg)](https://github.com/saatvik333/wayland-bongocat/releases)
+[![Version](https://img.shields.io/badge/version-2.2.0-blue.svg)](https://github.com/saatvik333/wayland-bongocat/releases)
 
 A Wayland overlay with a bongo cat that plays along with your keyboard.
 
@@ -40,9 +40,13 @@ Run it:
 bongocat --watch-config
 ```
 
-Every keyboard is used by default. `bongocat --list-devices` shows each input
-device, marks keyboards, and prints `keyboard_name=` and `keyboard_device=`
-lines you can paste into the configuration to pick specific ones.
+Every keyboard is used by default; `input_sources=keyboard,mouse,gamepad` adds
+mouse buttons and gamepads. Touchpads count as mice, but only physical clicks
+play a paw: tap-to-click is synthesized by the compositor and never reaches
+the device. `bongocat --list-devices` shows each input device,
+marks keyboards, mice and gamepads, and prints `keyboard_name=` and
+`keyboard_device=` lines you can paste into the configuration to pick specific
+ones.
 `bongocat --doctor` checks the configuration, device access and compositor
 support at once.
 
@@ -74,19 +78,26 @@ cat_y_offset=0
 | `layer`                   | background/bottom/top/overlay | top       | Layer-shell layer                             |
 | `mirror_x`, `mirror_y`    | 0/1                           | 0         | Flip the cat horizontally or vertically       |
 | `disable_fullscreen_hide` | 0/1                           | 0         | Stay visible over fullscreen windows          |
+| `overlay_color`           | `#RRGGBB`                     | `#000000` | Bar color; its opacity is `overlay_opacity`   |
+| `cat_color`               | `#RRGGBB`                     | `#ffffff` | Replaces the cat's white                      |
+| `cat_outline_color`       | `#RRGGBB`                     | `#000000` | Replaces the outline black                    |
+| `cat_accent_color`        | `#RRGGBB`                     | `#f0abab` | Replaces the pink of paw pads and hearts      |
+| `cat_impact_color`        | `#RRGGBB`                     | `#db3636` | Replaces the red of impact lines              |
 | `monitor`                 | comma-separated names         | automatic | Monitors to show the cat on                   |
 | `follow_active_monitor`   | 0/1                           | 1         | In automatic mode, follow the focused monitor |
 | `keyboard_device`         | path in `/dev/input/`         | all       | Device to read; repeatable                    |
 | `keyboard_name`           | text                          | all       | Read devices whose name contains it; repeatable |
+| `input_sources`           | keyboard,mouse,gamepad        | keyboard  | Devices whose keys and buttons play the paws  |
 | `fps`                     | 1-120                         | 60        | Maximum frame changes per second              |
-| `keypress_duration`       | 10-5000 ms                    | 100       | How long a paw stays down                     |
-| `enable_hand_mapping`     | 0/1                           | 1         | Left keyboard half plays the left paw; 0 picks a random paw |
+| `keypress_duration`       | 10-5000 ms                    | 100       | Minimum time a paw stays down; held keys keep it down |
+| `enable_hand_mapping`     | 0/1                           | 1         | Left keyboard half, left mouse buttons and the gamepad's left side play the left paw; 0 picks a random paw and ignores holds |
 | `idle_frame`              | 0-4                           | 0         | Frame shown while idle                        |
+| `skin_dir`                | absolute or `~/` path         | built-in  | Directory of replacement artwork; see Skins   |
+| `idle_animation_interval` | 0-3600 s                      | 20        | Average time between blinks, ear twitches and yawns while idle; 0 disables |
+| `frenzy_threshold`        | 0-100                         | 10        | Presses within a second that make the cat sweat and squint; 0 disables |
 | `idle_sleep_timeout`      | 0-3600 s                      | 0         | Sleep after this long without input; 0 disables |
 | `enable_scheduled_sleep`  | 0/1                           | 0         | Sleep between `sleep_begin` and `sleep_end`   |
 | `sleep_begin`, `sleep_end`| HH:MM                         | 00:00     | Daily sleep window; may cross midnight        |
-| `test_animation_interval` | 0-3600 s                      | 0         | Tap a paw this often without input; 0 disables |
-| `test_animation_duration` | 10-5000 ms                    | 200       | How long a test tap holds the paw             |
 | `enable_debug`            | 0/1                           | 0         | Debug logging (never logs keys)               |
 
 ### Monitors
@@ -100,7 +111,7 @@ a cat on each named monitor, waiting for disconnected ones. Find names with
 `bongocat --list-monitors`.
 
 `[monitor:NAME]` sections override the appearance settings, from `cat_height`
-to `disable_fullscreen_hide` in the table, for one monitor. `[global]` returns
+to `cat_impact_color` in the table, for one monitor. `[global]` returns
 to global settings:
 
 ```ini
@@ -119,6 +130,19 @@ to an empty workspace shows it again; Niri reports where the empty workspace
 is, other compositors are assumed to switch the monitor that had focus. The
 `overlay` layer and `disable_fullscreen_hide=1` always stay visible.
 
+### Skins
+
+`skin_dir=~/.config/bongocat/skin` replaces the artwork with SVG files of the
+same names as [`assets/svg/`](assets/svg/). The five poses
+(`bongo-both-up.svg`, `bongo-left-down.svg`, `bongo-right-down.svg`,
+`bongo-both-down.svg`, `bongo-sleeping.svg`) are required; faces, effects and
+the ear twitch are optional and simply not drawn when missing. Every file must
+have the size of `bongo-both-up.svg` and stay under 1 MiB; faces and effects
+are drawn over the pose in the same coordinates. The colors white, black,
+`#f0abab` and `#db3636` follow the color settings. `bongocat --check-config`
+validates the skin, and `--reload` re-reads it; a broken skin at startup falls
+back to the built-in cat.
+
 ### Reloading
 
 With `--watch-config`, saving the file reloads it, including atomic
@@ -136,9 +160,13 @@ bongocat [OPTIONS]
   -t, --toggle         Stop the running cat, or start one
   --hide, --show       Hide or show every overlay
   --pause, --resume    Show the idle frame and ignore input, or resume
-  --reload, --status   Reload or describe the running cat
+  --reload             Reload the configuration
+  --status             Print the running cat's state as JSON
+  --subscribe          Print the state as JSON again on every change
+  --emote NAME         Play heart, sparkle, surprise or cheer
+  --tap PAW            Tap the left, right or both paws
   --check-config       Strictly validate the configuration
-  --list-devices       List input devices and keyboard settings
+  --list-devices       List input devices and their settings
   --list-monitors      List monitors, sizes and scales
   --doctor             Check configuration, devices and compositor support
   -h, --help           Show help
@@ -148,6 +176,20 @@ bongocat [OPTIONS]
 Only one cat runs per user. Control commands talk to it over a socket in
 `$XDG_RUNTIME_DIR` that only the same user can use; hidden and paused states
 reset when it restarts.
+
+`--status` prints one JSON object, and `--subscribe` prints it again as one
+line per change until the cat stops, for status bars and stream overlays:
+
+```json
+{"pid":123,"hidden":false,"paused":false,"sleeping":false,"input":"connected",
+ "devices":2,"config":"/home/me/.config/bongocat/bongocat.conf",
+ "monitors":[{"name":"DP-1","visible":true}],"emote":null,"frenzy":false}
+```
+
+`config` is `null` on defaults; `sleeping` covers scheduled and idle sleep.
+`--emote` and `--tap` answer `ignored: paused` or `ignored: asleep` (during
+scheduled sleep) without failing, so they are safe to bind to keys or chat
+commands.
 
 ## Troubleshooting
 

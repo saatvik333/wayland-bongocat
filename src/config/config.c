@@ -20,11 +20,14 @@
 typedef enum {
   KEY_INT,
   KEY_BOOL,
+  KEY_COLOR,
   KEY_ENUM,
   KEY_TIME,
   KEY_MONITORS,
   KEY_DEVICE,
   KEY_NAME,
+  KEY_PATH,
+  KEY_SOURCES,
   KEY_OBSOLETE,
 } key_kind_t;
 
@@ -58,18 +61,24 @@ static const key_spec_t KEYS[] = {
   {"cat_align",               KEY_ENUM, LOOK(cat_align),  ALIGN_LEFT, 0, ALIGNMENTS},
   {"mirror_x",                KEY_BOOL, LOOK(mirror_x),                0, 1, NULL},
   {"mirror_y",                KEY_BOOL, LOOK(mirror_y),                0, 1, NULL},
+  {"overlay_color",           KEY_COLOR, LOOK(overlay_color),          0, 0, NULL},
+  {"cat_color",               KEY_COLOR, LOOK(cat_color),              0, 0, NULL},
+  {"cat_outline_color",       KEY_COLOR, LOOK(cat_outline_color),      0, 0, NULL},
+  {"cat_accent_color",        KEY_COLOR, LOOK(cat_accent_color),       0, 0, NULL},
+  {"cat_impact_color",        KEY_COLOR, LOOK(cat_impact_color),       0, 0, NULL},
   {"disable_fullscreen_hide", KEY_BOOL, LOOK(disable_fullscreen_hide), 0, 1, NULL},
   {"monitor",                 KEY_MONITORS, 0,                         0, 0, NULL},
   {"follow_active_monitor",   KEY_BOOL, FIELD(follow_active_monitor),  0, 1, NULL},
   {"keyboard_device",         KEY_DEVICE, 0,                           0, 0, NULL},
   {"keyboard_name",           KEY_NAME, 0,                             0, 0, NULL},
+  {"input_sources",           KEY_SOURCES, FIELD(input_sources),       0, 0, NULL},
   {"fps",                     KEY_INT,  FIELD(fps),                    1, 120, NULL},
   {"keypress_duration",       KEY_INT,  FIELD(keypress_duration),   10, 5000, NULL},
-  {"idle_frame",              KEY_INT,  FIELD(idle_frame),  0, NUM_FRAMES - 1, NULL},
-  {"test_animation_duration", KEY_INT, FIELD(test_animation_duration), 10, 5000,
+  {"idle_frame",              KEY_INT,  FIELD(idle_frame),  0, NUM_POSES - 1, NULL},
+  {"skin_dir",                KEY_PATH, FIELD(skin_dir),               0, 0, NULL},
+  {"idle_animation_interval", KEY_INT,  FIELD(idle_animation_interval), 0, 3600,
                                                                              NULL},
-  {"test_animation_interval", KEY_INT, FIELD(test_animation_interval), 0, 3600,
-                                                                             NULL},
+  {"frenzy_threshold",        KEY_INT,  FIELD(frenzy_threshold),     0, 100, NULL},
   {"enable_hand_mapping",     KEY_BOOL, FIELD(enable_hand_mapping),    0, 1, NULL},
   {"enable_scheduled_sleep",  KEY_BOOL, FIELD(enable_scheduled_sleep), 0, 1, NULL},
   {"sleep_begin",             KEY_TIME, FIELD(sleep_begin),            0, 0, NULL},
@@ -78,6 +87,8 @@ static const key_spec_t KEYS[] = {
   {"enable_debug",            KEY_BOOL, FIELD(enable_debug),           0, 1, NULL},
   {"enable_antialiasing",     KEY_OBSOLETE, 0,                         0, 0, NULL},
   {"hotplug_scan_interval",   KEY_OBSOLETE, 0,                         0, 0, NULL},
+  {"test_animation_duration", KEY_OBSOLETE, 0,                         0, 0, NULL},
+  {"test_animation_interval", KEY_OBSOLETE, 0,                         0, 0, NULL},
 };
 // clang-format on
 
@@ -90,8 +101,8 @@ static_assert(offsetof(config_t, look) == 0,
               "per-monitor keys are identified by offset");
 
 static bool per_monitor(const key_spec_t *spec) {
-  return (spec->kind == KEY_INT || spec->kind == KEY_BOOL ||
-          spec->kind == KEY_ENUM) &&
+  return (spec->kind == KEY_INT || spec->kind == KEY_COLOR ||
+          spec->kind == KEY_BOOL || spec->kind == KEY_ENUM) &&
          spec->offset < sizeof(appearance_t);
 }
 
@@ -117,11 +128,16 @@ static const config_t DEFAULTS = {
     .look.layer = LAYER_TOP,
     .look.overlay_position = POSITION_TOP,
     .look.cat_align = ALIGN_CENTER,
+    .look.cat_color = 0xFFFFFF,
+    .look.cat_accent_color = 0xF0ABAB,
+    .look.cat_impact_color = 0xDB3636,
     .follow_active_monitor = 1,
     .fps = 60,
     .keypress_duration = 100,
-    .test_animation_duration = 200,
+    .idle_animation_interval = 20,
+    .frenzy_threshold = 10,
     .enable_hand_mapping = 1,
+    .input_sources = SOURCE_KEYBOARD,
 };
 
 // =============================================================================
@@ -185,10 +201,19 @@ static bool parse_time(const char *text, int *minutes) {
   return true;
 }
 
-// Parses an INT, BOOL or ENUM value. Out-of-range integers are clamped when
-// not strict. Returns false after reporting a rejected value.
+// Parses an INT, COLOR, BOOL or ENUM value. Out-of-range integers are clamped
+// when not strict. Returns false after reporting a rejected value.
 static bool parse_number(parser_t *parser, const key_spec_t *spec,
                          const char *text, int *value) {
+  if (spec->kind == KEY_COLOR) {
+    const char *hex = *text == '#' ? text + 1 : text;
+    if (strlen(hex) != 6 || strspn(hex, "0123456789abcdefABCDEF") != 6) {
+      report(parser, true, spec->name, "expected #RRGGBB");
+      return false;
+    }
+    *value = (int)strtol(hex, NULL, 16);
+    return true;
+  }
   if (spec->kind == KEY_ENUM) {
     for (int i = 0; spec->choices[i]; i++) {
       if (strcmp(text, spec->choices[i]) == 0) {
@@ -258,11 +283,76 @@ static bongocat_error_t parse_monitors(config_t *config, char *value) {
   return BONGOCAT_SUCCESS;
 }
 
+// Comma-separated keyboard, mouse and gamepad as SOURCE_* bits.
+static void parse_sources(parser_t *parser, const key_spec_t *spec, char *value,
+                          int *sources) {
+  static const char *const names[] = {"keyboard", "mouse", "gamepad"};
+  static_assert(SOURCE_KEYBOARD == 1 && SOURCE_MOUSE == 2 &&
+                    SOURCE_GAMEPAD == 4,
+                "source bits follow names");
+  int parsed = 0;
+  char *saveptr = NULL;
+  for (char *token = strtok_r(value, ",", &saveptr); token;
+       token = strtok_r(NULL, ",", &saveptr)) {
+    char *name = trim(token);
+    size_t i = 0;
+    while (i < 3 && strcmp(name, names[i]) != 0) {
+      i++;
+    }
+    if (i == 3) {
+      parsed = 0;
+      break;
+    }
+    parsed |= 1 << i;
+  }
+  if (!parsed) {
+    report(parser, true, spec->name, "expected keyboard, mouse or gamepad");
+    return;
+  }
+  *sources = parsed;
+}
+
+// Absolute or ~/ path; empty clears it. The last occurrence wins.
+static bongocat_error_t parse_path(parser_t *parser, const key_spec_t *spec,
+                                   char **field, const char *value) {
+  char *path = NULL;
+  if (!*value) {
+    free(*field);
+    *field = NULL;
+    return BONGOCAT_SUCCESS;
+  }
+  if (strncmp(value, "~/", 2) == 0) {
+    const char *home = getenv("HOME");
+    if (!home || !*home) {
+      report(parser, true, spec->name, "cannot expand ~ without HOME");
+      return BONGOCAT_SUCCESS;
+    }
+    size_t size = strlen(home) + strlen(value);  // '~' makes room for NUL
+    path = malloc(size);
+    if (!path) {
+      return BONGOCAT_ERROR_MEMORY;
+    }
+    snprintf(path, size, "%s%s", home, value + 1);
+  } else if (*value == '/') {
+    path = strdup(value);
+    if (!path) {
+      return BONGOCAT_ERROR_MEMORY;
+    }
+  } else {
+    report(parser, true, spec->name, "expected an absolute path or ~/");
+    return BONGOCAT_SUCCESS;
+  }
+  free(*field);
+  *field = path;
+  return BONGOCAT_SUCCESS;
+}
+
 static bongocat_error_t set_global(parser_t *parser, config_t *config,
                                    const key_spec_t *spec, char *value) {
   int number;
   switch (spec->kind) {
   case KEY_INT:
+  case KEY_COLOR:
   case KEY_BOOL:
   case KEY_ENUM:
     if (parse_number(parser, spec, value, &number)) {
@@ -288,6 +378,12 @@ static bongocat_error_t set_global(parser_t *parser, config_t *config,
                   value);
   case KEY_NAME:
     return append(&config->keyboard_names, &config->num_keyboard_names, value);
+  case KEY_PATH:
+    return parse_path(parser, spec, (char **)((char *)config + spec->offset),
+                      value);
+  case KEY_SOURCES:
+    parse_sources(parser, spec, value, (int *)((char *)config + spec->offset));
+    return BONGOCAT_SUCCESS;
   case KEY_OBSOLETE:
     report(parser, false, spec->name, "obsolete setting is ignored");
     return BONGOCAT_SUCCESS;
@@ -399,13 +495,15 @@ static bongocat_error_t parse_file(parser_t *parser, config_t *config,
     }
     *equals = '\0';
     char *key = trim(line);
-    char *value = equals + 1;
-    strip_comment(value);
-    value = trim(value);
+    char *value = trim(equals + 1);
     if (section == SECTION_INVALID) {
       continue;
     }
     const key_spec_t *spec = find_key(key);
+    // A color's leading '#' is part of the value, not a comment.
+    strip_comment(spec && spec->kind == KEY_COLOR && *value == '#' ? value + 1
+                                                                   : value);
+    value = trim(value);
     if (!spec) {
       report(parser, true, key, "unknown setting");
     } else if (section == SECTION_MONITOR) {
@@ -433,6 +531,7 @@ void config_free(config_t *config) {
   free_strings(&config->monitors, &config->num_monitors);
   free_strings(&config->keyboard_devices, &config->num_keyboard_devices);
   free_strings(&config->keyboard_names, &config->num_keyboard_names);
+  free(config->skin_dir);
   *config = (config_t){0};
 }
 

@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "config/config.h"
+#include "core/bongocat.h"
 #include "test_helpers.h"
 
 #include <stdlib.h>
@@ -29,10 +30,16 @@ static void test_defaults(void) {
       config.look.cat_y_offset == 10 && config.look.layer == LAYER_TOP &&
       config.look.overlay_position == POSITION_TOP &&
       config.look.cat_align == ALIGN_CENTER);
+  TEST_ASSERT(config.look.overlay_color == 0 &&
+              config.look.cat_color == 0xFFFFFF &&
+              config.look.cat_outline_color == 0 &&
+              config.look.cat_accent_color == 0xF0ABAB &&
+              config.look.cat_impact_color == 0xDB3636);
   TEST_ASSERT(config.fps == 60 && config.keypress_duration == 100 &&
-              config.test_animation_duration == 200 &&
-              config.enable_hand_mapping && config.follow_active_monitor &&
-              !config.num_monitors && !config.enable_debug);
+              config.idle_animation_interval == 20 &&
+              config.frenzy_threshold == 10 && config.enable_hand_mapping &&
+              config.follow_active_monitor && !config.num_monitors &&
+              !config.enable_debug && config.input_sources == SOURCE_KEYBOARD);
   config_free(&config);
 
   // A missing explicit file is fatal only when strict.
@@ -89,6 +96,17 @@ static void test_values(void) {
                 true, BONGOCAT_SUCCESS);
   TEST_ASSERT(!config.enable_scheduled_sleep);
   config_free(&config);
+
+  // Colors take an optional '#', which is not a comment.
+  config = load("cat_color=#FF8800 # orange\ncat_outline_color = ff8800\n",
+                true, BONGOCAT_SUCCESS);
+  TEST_ASSERT(config.look.cat_color == 0xFF8800 &&
+              config.look.cat_outline_color == 0xFF8800);
+  config_free(&config);
+
+  config = load("input_sources=keyboard, mouse\n", true, BONGOCAT_SUCCESS);
+  TEST_ASSERT(config.input_sources == (SOURCE_KEYBOARD | SOURCE_MOUSE));
+  config_free(&config);
 }
 
 static void test_crlf(void) {
@@ -121,6 +139,14 @@ static void test_invalid_lines(void) {
       "[monitor:A]\ncat_height=999\n",
       "[monitr:A]\n",
       "[monitor:]\n",
+      "cat_color=#FF880\n",
+      "cat_color=red\n",
+      "cat_color=#GG0000\n",
+      "skin_dir=relative\n",
+      "[monitor:A]\nskin_dir=/skins\n",
+      "input_sources=\n",
+      "input_sources=pen\n",
+      "input_sources=keyboard,pen\n",
   };
   for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
     config_t config = load(invalid[i], true, BONGOCAT_ERROR_CONFIG);
@@ -141,8 +167,22 @@ static void test_invalid_lines(void) {
 
 static void test_obsolete_keys(void) {
   // Older configs keep loading, even strictly.
-  config_t config = load("enable_antialiasing=1\nhotplug_scan_interval=30\n",
+  config_t config = load("enable_antialiasing=1\nhotplug_scan_interval=30\n"
+                         "test_animation_interval=5\n"
+                         "test_animation_duration=200\n",
                          true, BONGOCAT_SUCCESS);
+  config_free(&config);
+}
+
+static void test_skin_dir(void) {
+  setenv("HOME", "/home/test", 1);
+  config_t config =
+      load("skin_dir=/first\nskin_dir=~/skins\n", true, BONGOCAT_SUCCESS);
+  TEST_ASSERT(config.skin_dir &&
+              strcmp(config.skin_dir, "/home/test/skins") == 0);
+  config_free(&config);
+  config = load("skin_dir=/first\nskin_dir=\n", true, BONGOCAT_SUCCESS);
+  TEST_ASSERT(!config.skin_dir);
   config_free(&config);
 }
 
@@ -176,6 +216,11 @@ static void test_monitor_sections(void) {
   TEST_ASSERT(config_appearance(&config, "A").cat_height == 60);
   TEST_ASSERT(config.look.cat_height == 40 && config.fps == 60);
   config_free(&config);
+
+  config = load("[monitor:A]\noverlay_color=#123456\n", true, BONGOCAT_SUCCESS);
+  TEST_ASSERT(config_appearance(&config, "A").overlay_color == 0x123456);
+  TEST_ASSERT(config_appearance(&config, "B").overlay_color == 0);
+  config_free(&config);
 }
 
 int main(void) {
@@ -187,6 +232,7 @@ int main(void) {
   test_crlf();
   test_invalid_lines();
   test_obsolete_keys();
+  test_skin_dir();
   test_monitor_sections();
   unlink(path);
   return 0;

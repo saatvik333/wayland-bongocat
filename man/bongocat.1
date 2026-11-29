@@ -1,4 +1,4 @@
-.TH BONGOCAT 1 "October 2026" "bongocat 2.1.1" "User Commands"
+.TH BONGOCAT 1 "November 2026" "bongocat 2.2.0" "User Commands"
 .SH NAME
 bongocat \- bongo cat overlay for Wayland that plays along with the keyboard
 .SH SYNOPSIS
@@ -7,11 +7,11 @@ bongocat \- bongo cat overlay for Wayland that plays along with the keyboard
 .SH DESCRIPTION
 .B bongocat
 shows an animated cat in a bar on wlr-layer-shell compositors. Its paws follow
-key presses on every keyboard, including keyboards connected later. Only one
-instance runs per user.
+key presses on every keyboard, including keyboards connected later, and
+optionally mouse buttons and gamepads. Only one instance runs per user.
 .PP
-Keyboards are read by a helper process that reports only which paw to move,
-never which key was pressed. Reading
+Input devices are read by a helper process that reports only which paw to
+move, never which key was pressed. Reading
 .I /dev/input
 requires membership in the
 .B input
@@ -50,7 +50,49 @@ Reload the configuration of the running instance. An invalid file keeps the
 running configuration and fails.
 .TP
 .B \-\-status
-Describe the running instance.
+Print the state of the running instance as one JSON object with
+.BR pid ,
+.BR hidden ,
+.BR paused ,
+.B sleeping
+(scheduled or idle sleep),
+.BR input ,
+.BR devices ,
+.B config
+(null on defaults),
+.B monitors
+(each with
+.B name
+and
+.BR visible ),
+.B emote
+(the playing emote or null) and
+.BR frenzy .
+.TP
+.B \-\-subscribe
+Print the state like
+.BR \-\-status ,
+then again as one line per change. Exits 0 when the instance stops.
+.TP
+.BR \-\-emote " " \fINAME\fR
+Play
+.BR heart ,
+.BR sparkle ,
+.B surprise
+or
+.BR cheer .
+.TP
+.BR \-\-tap " " \fIPAW\fR
+Tap the
+.BR left ,
+.B right
+or
+.B both
+paws as drawn. While paused or in scheduled sleep,
+.B \-\-emote
+and
+.B \-\-tap
+print why they were ignored and succeed.
 .TP
 .B \-\-check\-config
 Strictly validate the configuration. A missing file is valid when no
@@ -58,7 +100,7 @@ Strictly validate the configuration. A missing file is valid when no
 was given.
 .TP
 .B \-\-list\-devices
-List input devices, mark keyboards, and print matching
+List input devices, mark keyboards, mice and gamepads, and print matching
 .B keyboard_name
 and
 .B keyboard_device
@@ -124,6 +166,17 @@ By default a cat hides while the window most recently focused on its monitor
 is fullscreen, and reappears when an empty workspace gains focus there. 1 keeps
 it visible, as does
 .BR layer=overlay .
+.TP
+.BR overlay_color " (#RRGGBB, default #000000)"
+Bar color; its opacity is
+.BR overlay_opacity .
+The
+.B #
+is optional.
+.TP
+.BR cat_color ", " cat_outline_color ", " cat_accent_color ", " cat_impact_color
+Replace the artwork's white (default #ffffff), black (#000000), pink
+(#f0abab) and red (#db3636).
 .SS Monitors
 .TP
 .B monitor
@@ -137,7 +190,13 @@ wlr-foreign-toplevel-management. Under niri
 the focused monitor comes from niri's event stream and includes empty
 workspaces. Without focus information the cat stays where it is. 0 uses the
 first monitor.
-.SS Keyboards
+.SS Input devices
+.TP
+.BR input_sources " (keyboard, mouse, gamepad; default keyboard)"
+Comma-separated kinds of devices whose keys and buttons play the paws.
+Buttons of other kinds are ignored, even on selected devices. Touchpads count
+as mice, but only physical clicks play a paw; tap-to-click is synthesized
+above the device and never reaches bongocat.
 .TP
 .B keyboard_device
 Device path inside
@@ -149,24 +208,41 @@ link. Repeatable.
 .B keyboard_name
 Read devices whose name contains this text. Repeatable.
 .PP
-Without either, every keyboard is read.
+Without either, every device of an enabled kind is read.
 .SS Animation and sleep
 .TP
 .BR fps " (1\(en120, default 60)"
 Maximum frame changes per second.
 .TP
 .BR keypress_duration " (10\(en5000 ms, default 100)"
-How long a paw stays down.
+Minimum time a paw stays down after a press; it stays down while a key or
+button on its side is held.
 .TP
 .BR enable_hand_mapping " (0, 1; default 1)"
-Keys on the left half of the keyboard play the left paw; 0 picks a random
-paw.
+Keys on the left half of the keyboard, the left, side and back mouse buttons,
+and the gamepad's d-pad, left shoulder, select and left stick play the left
+paw; the middle mouse button and the gamepad's mode button play both. 0
+picks a random paw per press and ignores holds.
 .TP
 .BR idle_frame " (0\(en4, default 0)"
 Frame shown while idle.
 .TP
-.BR test_animation_interval ", " test_animation_duration " (default 0 s, 200 ms)"
-Tap a paw every interval without input; 0 disables.
+.B skin_dir
+Directory of replacement SVG artwork, absolute or starting with
+.BR ~/ ;
+empty uses the built-in cat. The five pose files of the built-in set are
+required, other files are optional, and each must match the size of
+.I bongo-both-up.svg
+and stay under 1 MiB. A broken skin at startup falls back to the built-in cat;
+reloads with a broken skin are rejected.
+.TP
+.BR idle_animation_interval " (0\(en3600 s, default 20)"
+While idle, the cat blinks, twitches an ear or yawns about this often, at
+random between half and one and a half times the interval; 0 disables.
+.TP
+.BR frenzy_threshold " (0\(en100, default 10)"
+Presses within one second that make the cat squint and sweat until the pace
+drops; 0 disables.
 .TP
 .BR idle_sleep_timeout " (0\(en3600 s, default 0)"
 Show the sleeping cat after this long without input; 0 disables.

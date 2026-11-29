@@ -4,11 +4,13 @@
 #include "core/bongocat.h"
 #include "core/control.h"
 #include "graphics/animation.h"
+#include "graphics/paw_frame.h"
 #include "platform/input.h"
 #include "platform/niri.h"
 #include "platform/wayland.h"
 #include "utils/clock.h"
 #include "utils/error.h"
+#include "utils/json.h"
 
 #include <errno.h>
 #include <signal.h>
@@ -34,6 +36,7 @@ static config_watcher_t watcher;  // Inactive unless --watch-config
 static char *config_path;         // NULL while running on defaults
 static const char *monitor_override;
 static bool hidden, paused;
+static bool scheduled_sleep;
 static int64_t input_retry_at;
 
 // =============================================================================
@@ -76,7 +79,8 @@ static void update_sleep_schedule(void) {
   struct timespec now;
   clock_gettime(CLOCK_REALTIME, &now);
   time_t next;
-  wayland_set_sleeping(sleep_schedule(&config, now.tv_sec, &next));
+  scheduled_sleep = sleep_schedule(&config, now.tv_sec, &next);
+  wayland_set_sleeping(scheduled_sleep);
   struct itimerspec spec = {.it_value = {.tv_sec = next}};
   if (sleep_fd >= 0 &&
       timerfd_settime(sleep_fd, TFD_TIMER_ABSTIME | TFD_TIMER_CANCEL_ON_SET,
@@ -132,7 +136,8 @@ static bongocat_error_t force_monitor(config_t *settings) {
 static int reload(void) {
   config_t next;
   if (config_load(&next, config_path, true) != BONGOCAT_SUCCESS ||
-      force_monitor(&next) != BONGOCAT_SUCCESS) {
+      force_monitor(&next) != BONGOCAT_SUCCESS ||
+      animation_load_skin(next.skin_dir) != BONGOCAT_SUCCESS) {
     config_free(&next);
     bongocat_log_set_debug(config.enable_debug);
     bongocat_log_warning("Reload rejected; keeping current configuration");
@@ -142,7 +147,8 @@ static int reload(void) {
       !same_strings(next.keyboard_devices, next.num_keyboard_devices,
                     config.keyboard_devices, config.num_keyboard_devices) ||
       !same_strings(next.keyboard_names, next.num_keyboard_names,
-                    config.keyboard_names, config.num_keyboard_names);
+                    config.keyboard_names, config.num_keyboard_names) ||
+      next.input_sources != config.input_sources;
   config_t old = config;
   config = next;
   wayland_update_config(&config);
@@ -150,6 +156,7 @@ static int reload(void) {
   if (input_changed) {
     input_stop();
     start_input();
+    wayland_add_input(&(input_batch_t){0});  // Releases held paws
   }
   config_free(&old);
   bongocat_log_info("Configuration reloaded");
@@ -159,6 +166,70 @@ static int reload(void) {
 // =============================================================================
 // CONTROL REQUESTS
 // =============================================================================
+
+static const char *json_bool(bool value) {
+  return value ? "true" : "false";
+}
+
+// The running state as one JSON object. Returns false when it does not fit.
+static bool describe(char *buffer, size_t size) {
+  wayland_status_t view;
+  wayland_status(&view);
+  json_t json;
+  json_init(&json, buffer, size);
+  json_append(&json,
+              "{\"pid\":%ld,\"hidden\":%s,\"paused\":%s,\"sleeping\":%s,"
+              "\"input\":\"%s\",\"devices\":%u,\"config\":",
+              (long)getpid(), json_bool(hidden), json_bool(paused),
+              json_bool(scheduled_sleep || view.asleep),
+              input_running() ? "connected" : "restarting",
+              (unsigned)input_device_count());
+  json_string(&json, config_path);
+  json_append(&json, ",\"monitors\":[");
+  for (size_t i = 0; i < view.num_overlays; i++) {
+    json_append(&json, "%s{\"name\":", i ? "," : "");
+    json_string(&json, view.overlays[i].name);
+    json_append(&json, ",\"visible\":%s}", json_bool(view.overlays[i].visible));
+  }
+  json_append(&json, "],\"emote\":");
+  json_string(&json, anim_emote_name(view.emote));
+  json_append(&json, ",\"frenzy\":%s}", json_bool(view.frenzy));
+  return !json.overflow;
+}
+
+// "emote NAME" and "tap PAW".
+static int play(const char *request, char *reply, size_t size) {
+  bool emote = strncmp(request, "emote ", 6) == 0;
+  const char *value = request + (emote ? 6 : 4);
+  int choice = EMOTE_NONE;
+  unsigned paws = 0;
+  if (emote) {
+    choice = anim_emote_from_name(value);
+  } else if (strcmp(value, "left") == 0) {
+    paws = PAW_LEFT;
+  } else if (strcmp(value, "right") == 0) {
+    paws = PAW_RIGHT;
+  } else if (strcmp(value, "both") == 0) {
+    paws = PAW_BOTH;
+  }
+  if (emote ? choice == EMOTE_NONE : !paws) {
+    snprintf(reply, size, "%s",
+             emote ? "unknown emote; choose heart, sparkle, surprise or cheer"
+                   : "unknown paw; choose left, right or both");
+    return 1;
+  }
+  if (paused || scheduled_sleep) {
+    snprintf(reply, size, "ignored: %s", paused ? "paused" : "asleep");
+    return 0;
+  }
+  if (emote) {
+    wayland_emote(choice);
+  } else {
+    wayland_tap(paws);
+  }
+  snprintf(reply, size, "ok");
+  return 0;
+}
 
 static int command(const char *request, char *reply, size_t size) {
   int result = 0;
@@ -172,14 +243,16 @@ static int command(const char *request, char *reply, size_t size) {
     wayland_set_paused(paused);
   } else if (strcmp(request, "reload") == 0) {
     result = reload();
-  } else if (strcmp(request, "status") == 0) {
-    snprintf(reply, size,
-             "running pid=%ld hidden=%s paused=%s input=%s devices=%u "
-             "config=%s",
-             (long)getpid(), hidden ? "yes" : "no", paused ? "yes" : "no",
-             input_running() ? "connected" : "restarting", input_device_count(),
-             config_path ? config_path : "(defaults)");
-    return 0;
+  } else if (strcmp(request, "status") == 0 ||
+             strcmp(request, "subscribe") == 0) {
+    if (describe(reply, size)) {
+      return 0;
+    }
+    snprintf(reply, size, "status too long");
+    return 1;
+  } else if (strncmp(request, "emote ", 6) == 0 ||
+             strncmp(request, "tap ", 4) == 0) {
+    return play(request, reply, size);
   } else {
     result = 1;
   }
@@ -198,9 +271,10 @@ enum {
   POLL_WATCHER,
   POLL_NIRI,
   POLL_SLEEP,
-  POLL_CONTROL,  // Listening socket, then clients
+  POLL_CONTROL,  // Listening socket, clients, then subscribers
 };
-#define POLL_COUNT (POLL_CONTROL + 1 + CONTROL_MAX_CLIENTS)
+#define POLL_COUNT \
+  (POLL_CONTROL + 1 + CONTROL_MAX_CLIENTS + CONTROL_MAX_SUBSCRIBERS)
 
 static void earliest(int64_t *deadline, int64_t candidate) {
   if (candidate && (!*deadline || candidate < *deadline)) {
@@ -224,9 +298,16 @@ static bongocat_error_t run(void) {
       start_input();
     }
     int64_t deadline;
+    wayland_set_observed(control_has_subscribers());
     bongocat_error_t result = wayland_prepare(&fds[POLL_WAYLAND], &deadline);
     if (result != BONGOCAT_SUCCESS) {
       return result;
+    }
+    if (control_has_subscribers()) {
+      char state[CONTROL_DETAIL_MAX];
+      if (describe(state, sizeof(state))) {
+        control_publish(state);
+      }
     }
     earliest(&deadline, config_watcher_deadline(&watcher));
     earliest(&deadline, control_deadline());
@@ -239,12 +320,8 @@ static bongocat_error_t run(void) {
         (struct pollfd){.fd = config_watcher_fd(&watcher), .events = POLLIN};
     fds[POLL_NIRI] = (struct pollfd){.fd = niri_fd(), .events = POLLIN};
     fds[POLL_SLEEP] = (struct pollfd){.fd = sleep_fd, .events = POLLIN};
-    int control[1 + CONTROL_MAX_CLIENTS];
-    size_t controls = control_fds(control, 1 + CONTROL_MAX_CLIENTS);
-    for (size_t i = 0; i < controls; i++) {
-      fds[POLL_CONTROL + i] =
-          (struct pollfd){.fd = control[i], .events = POLLIN};
-    }
+    size_t controls =
+        control_pollfds(&fds[POLL_CONTROL], POLL_COUNT - POLL_CONTROL);
     nfds_t count = POLL_CONTROL + controls;
     bool failed = false;
     if (poll(fds, count, poll_timeout_until(deadline, monotonic_us())) < 0) {
@@ -265,9 +342,9 @@ static bongocat_error_t run(void) {
       drain(signal_fd);
     }
     if (fds[POLL_INPUT].revents) {
-      int64_t time = 0;
-      unsigned paws = input_read(&time);
-      wayland_add_paws(paws, time);
+      input_batch_t batch = {0};
+      input_read(&batch);
+      wayland_add_input(&batch);
     }
     if ((fds[POLL_WATCHER].revents || due(config_watcher_deadline(&watcher))) &&
         config_watcher_process(&watcher)) {
@@ -327,8 +404,14 @@ static bool start_application(bool watch, bool toggle) {
   } else if (watch && !config_watcher_init(&watcher, config_path)) {
     bongocat_log_warning("Cannot watch %s; use --reload", config_path);
   }
-  if (animation_init() != BONGOCAT_SUCCESS ||
-      wayland_init(&config) != BONGOCAT_SUCCESS) {
+  if (animation_init() != BONGOCAT_SUCCESS) {
+    return false;
+  }
+  if (config.skin_dir &&
+      animation_load_skin(config.skin_dir) != BONGOCAT_SUCCESS) {
+    bongocat_log_warning("Using the built-in cat");
+  }
+  if (wayland_init(&config) != BONGOCAT_SUCCESS) {
     return false;
   }
   update_sleep_schedule();
@@ -370,6 +453,36 @@ static int run_application(bool watch, bool toggle) {
 // COMMAND LINE
 // =============================================================================
 
+// --check-config: strictly loads the configuration and any skin it names.
+// Returns nonzero when either is invalid.
+static int check_config(void) {
+  config_t checked;
+  bool valid = config_load(&checked, config_path, true) == BONGOCAT_SUCCESS;
+  printf("Config: %s (%s)\n",
+         config_path ? config_path : "no file, using defaults",
+         valid ? "valid" : "invalid");
+  int failure = !valid;
+  if (valid && checked.skin_dir) {
+    bool skin = animation_load_skin(checked.skin_dir) == BONGOCAT_SUCCESS;
+    animation_cleanup();
+    printf("Skin: %s (%s)\n", checked.skin_dir, skin ? "valid" : "invalid");
+    failure |= !skin;
+  }
+  config_free(&checked);
+  return failure;
+}
+
+// "emote NAME" or "tap PAW" from --emote or --tap; false when too long.
+static bool play_request(char *buffer, size_t size, const char *option,
+                         const char *value) {
+  int length = snprintf(buffer, size, "%s %s", option + 2, value);
+  if (length < 0 || (size_t)length >= size) {
+    fprintf(stderr, "%s: value too long\n", option);
+    return false;
+  }
+  return true;
+}
+
 static void help(const char *program) {
   printf("Usage: %s [options]\n"
          "  -c, --config FILE    Configuration path (XDG search by default)\n"
@@ -378,9 +491,15 @@ static void help(const char *program) {
          "  -t, --toggle         Start or stop the running application\n"
          "  --hide, --show       Control visibility of every overlay\n"
          "  --pause, --resume    Display idle frame or resume input animation\n"
-         "  --reload, --status   Reload config or query running application\n"
+         "  --reload             Reload the configuration\n"
+         "  --status             Print the running application's state as "
+         "JSON\n"
+         "  --subscribe          Print the state as JSON again on every "
+         "change\n"
+         "  --emote NAME         Play heart, sparkle, surprise or cheer\n"
+         "  --tap PAW            Tap the left, right or both paws\n"
          "  --check-config       Strictly validate the configuration\n"
-         "  --list-devices       List input devices and keyboard settings\n"
+         "  --list-devices       List input devices and their settings\n"
          "  --list-monitors      List Wayland outputs, sizes and scales\n"
          "  --doctor             Check config, devices and protocols\n"
          "  -h, --help           Show help\n"
@@ -395,6 +514,7 @@ int main(int argc, char **argv) {
   }
   const char *explicit_path = NULL;
   const char *request = NULL;
+  char request_buffer[64];  // Matches the instance's request limit
   bool watch = false;
   bool toggle = false;
   bool check = false;
@@ -413,15 +533,21 @@ int main(int argc, char **argv) {
     }
     bool config_option = !strcmp(arg, "-c") || !strcmp(arg, "--config");
     bool monitor_option = !strcmp(arg, "-m") || !strcmp(arg, "--monitor");
-    if (config_option || monitor_option) {
+    if (config_option || monitor_option || !strcmp(arg, "--emote") ||
+        !strcmp(arg, "--tap")) {
       if (++i >= argc) {
         fprintf(stderr, "%s requires a value\n", arg);
         return 1;
       }
       if (config_option) {
         explicit_path = argv[i];
-      } else {
+      } else if (monitor_option) {
         monitor_override = argv[i];
+      } else if (play_request(request_buffer, sizeof(request_buffer), arg,
+                              argv[i])) {
+        request = request_buffer;
+      } else {
+        return 1;
       }
     } else if (!strcmp(arg, "-w") || !strcmp(arg, "--watch-config")) {
       watch = true;
@@ -437,7 +563,8 @@ int main(int argc, char **argv) {
       doctor = true;
     } else if (!strcmp(arg, "--hide") || !strcmp(arg, "--show") ||
                !strcmp(arg, "--pause") || !strcmp(arg, "--resume") ||
-               !strcmp(arg, "--reload") || !strcmp(arg, "--status")) {
+               !strcmp(arg, "--reload") || !strcmp(arg, "--status") ||
+               !strcmp(arg, "--subscribe")) {
       request = arg + 2;
     } else {
       fprintf(stderr, "Unknown option: %s\n", arg);
@@ -448,26 +575,18 @@ int main(int argc, char **argv) {
   int device_failure = devices || doctor ? input_list_devices() : 0;
   input_privilege_drop();
   if (request) {
-    return control_request(request) == 0 ? 0 : 1;
+    return (strcmp(request, "subscribe") == 0 ? control_subscribe()
+                                              : control_request(request)) != 0;
   }
-  if (devices && !doctor) {
-    return device_failure;
-  }
-  if (monitors && !doctor) {
-    return wayland_list_monitors(false);
+  if (!doctor && (devices || monitors)) {
+    return devices ? device_failure : wayland_list_monitors(false);
   }
   config_path = config_resolve_path(explicit_path);
   if (explicit_path && !config_path) {
     return 1;
   }
   if (check || doctor) {
-    config_t checked;
-    bool valid = config_load(&checked, config_path, true) == BONGOCAT_SUCCESS;
-    config_free(&checked);
-    printf("Config: %s (%s)\n",
-           config_path ? config_path : "no file, using defaults",
-           valid ? "valid" : "invalid");
-    int failure = !valid;
+    int failure = check_config();
     if (doctor) {
       failure |= device_failure | wayland_list_monitors(true);
     }

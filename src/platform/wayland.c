@@ -42,7 +42,11 @@ static struct wp_fractional_scale_manager_v1 *fractional_manager;
 
 static const config_t *config;
 static bool hidden, paused, sleeping;
-static unsigned pending_paws;
+static bool observed;  // A status subscriber watches the animation state
+static unsigned pending_paws;     // Pressed since the last step
+static unsigned pending_taps;     // Tapped on request: as drawn, unmapped
+static unsigned pending_presses;  // Presses since the last step
+static unsigned pending_held;     // Held now
 static int64_t pending_time;
 static bool reconcile_pending;
 static bool flush_blocked;
@@ -75,7 +79,7 @@ typedef struct {
   int64_t next_draw;  // Frame changes are limited to fps
   unsigned generation;
   unsigned shown_generation;  // Generation of the committed buffer
-  int shown_frame;
+  int shown_pose, shown_face, shown_effect;
   bool shown_visible;
   bool configured, resize;
 } overlay_t;
@@ -122,23 +126,28 @@ static void draw(overlay_t *overlay, bool visible) {
   }
   shm_buffer_t *buffer = overlay->buffers[slot];
   buffer_content_t *content = &overlay->content[slot];
-  const cached_frame_t *frame = &overlay->cache.frames[overlay->anim.frame];
+  const frame_cache_t *cache = &overlay->cache;
+  const anim_state_t *anim = &overlay->anim;
   const appearance_t *look = &overlay->look;
   int width = overlay->buffer_width;
   int height = overlay->buffer_height;
+  int cat_width = cache->key.width;
+  int cat_height = cache->key.height;
   int64_t x = scale_offset_120(look->cat_x_offset, overlay->scale);
   int64_t y = scale_offset_120(look->cat_y_offset, overlay->scale) +
-              (((int64_t)height - frame->height) / 2);
+              (((int64_t)height - cat_height) / 2);
   if (look->cat_align == ALIGN_CENTER) {
-    x += ((int64_t)width - frame->width) / 2;
+    x += ((int64_t)width - cat_width) / 2;
   } else if (look->cat_align == ALIGN_RIGHT) {
-    x = (int64_t)width - frame->width - x;
+    x = (int64_t)width - cat_width - x;
   }
   int x0 = clip(clamp_int(x), width);
   int y0 = clip(clamp_int(y), height);
-  int x1 = clip(clamp_int(x + frame->width), width);
-  int y1 = clip(clamp_int(y + frame->height), height);
-  uint32_t background = visible ? (uint32_t)look->overlay_opacity << 24 : 0;
+  int x1 = clip(clamp_int(x + cat_width), width);
+  int y1 = clip(clamp_int(y + cat_height), height);
+  uint32_t background =
+      visible ? argb_premultiplied(look->overlay_color, look->overlay_opacity)
+              : 0;
   // Damage is relative to the buffer shown now, which may be the other one.
   bool full = content->generation != overlay->generation ||
               content->visible != visible ||
@@ -150,8 +159,15 @@ static void draw(overlay_t *overlay, bool visible) {
     fill(buffer, width, x0, y0, x1, y1, background);
   }
   if (visible) {
-    blit_frame(buffer->pixels, width, height, frame, clamp_int(x),
-               clamp_int(y));
+    // A skin may lack the ear-twitch pose; faces and effects are optional.
+    int pose = cache->frames[anim->pose].data ? anim->pose : config->idle_frame;
+    const int layers[] = {pose, anim->face, anim->effect};
+    for (size_t i = 0; i < sizeof(layers) / sizeof(layers[0]); i++) {
+      if (layers[i] != ART_NONE && cache->frames[layers[i]].data) {
+        blit_frame(buffer->pixels, width, height, &cache->frames[layers[i]],
+                   clamp_int(x), clamp_int(y));
+      }
+    }
   }
   buffer->busy = true;
   wl_surface_attach(overlay->surface, buffer->object, 0, 0);
@@ -163,7 +179,9 @@ static void draw(overlay_t *overlay, bool visible) {
   wl_surface_commit(overlay->surface);
   *content = (buffer_content_t){overlay->generation, visible};
   overlay->shown_generation = overlay->generation;
-  overlay->shown_frame = overlay->anim.frame;
+  overlay->shown_pose = anim->pose;
+  overlay->shown_face = anim->face;
+  overlay->shown_effect = anim->effect;
   overlay->shown_visible = visible;
 }
 
@@ -322,7 +340,7 @@ static void create(overlay_t *overlay, const output_ref_t *ref,
       .scale = integer_scale(ref),
       .width = ref->width,
       .height = look->overlay_height,
-      .shown_frame = -1,
+      .shown_pose = -1,
   };
   if (anim) {
     overlay->anim = *anim;
@@ -498,10 +516,11 @@ static void earliest(int64_t *deadline, int64_t candidate) {
   }
 }
 
-// Steps the animation and draws when the visible content changed. Returns
-// false when the overlay cannot render and was retired.
-static bool render(overlay_t *overlay, unsigned paws, const anim_step_t *step,
-                   int64_t *deadline) {
+// Steps the animation and draws when the visible content changed. Taps are
+// paws as drawn, so they skip mirroring. Returns false when the overlay
+// cannot render and was retired.
+static bool render(overlay_t *overlay, unsigned paws, unsigned taps,
+                   const anim_step_t *step, int64_t *deadline) {
   if (!overlay->configured) {
     return true;
   }
@@ -511,33 +530,54 @@ static bool render(overlay_t *overlay, unsigned paws, const anim_step_t *step,
                        scale_size_120(overlay->height, overlay->scale));
     return false;
   }
-  // The cache only changes with scale or appearance, which already advanced
-  // the generation.
+  // A rebuilt cache changes every frame, so the whole buffer is redrawn.
   int cat_height = scale_size_120(overlay->look.cat_height, overlay->scale);
-  int cat_width =
-      (int)(((int64_t)cat_height * CAT_IMAGE_WIDTH) / CAT_IMAGE_HEIGHT);
-  if (!frame_cache_update(&overlay->cache, cat_width, cat_height,
-                          overlay->look.mirror_x, overlay->look.mirror_y)) {
-    bongocat_log_error("Cannot rasterize the cat at %dx%d", cat_width,
-                       cat_height);
+  int cat_width = (int)((float)cat_height * animation_aspect());
+  frame_key_t key = {
+      .width = cat_width > 0 ? cat_width : 1,
+      .height = cat_height,
+      .mirror_x = overlay->look.mirror_x,
+      .mirror_y = overlay->look.mirror_y,
+      .palette = {overlay->look.cat_color, overlay->look.cat_outline_color,
+                  overlay->look.cat_accent_color,
+                  overlay->look.cat_impact_color},
+  };
+  bool rebuilt;
+  if (!frame_cache_update(&overlay->cache, &key, &rebuilt)) {
+    bongocat_log_error("Cannot rasterize the cat at %dx%d", key.width,
+                       key.height);
     return false;
   }
+  if (rebuilt) {
+    overlay->generation++;
+  }
+  anim_step_t local = *step;
   if (config->enable_hand_mapping) {
     paws = paw_apply_mirror(paws, overlay->look.mirror_x);
+    local.held = paw_apply_mirror(step->held, overlay->look.mirror_x);
   }
-  int64_t animation = anim_step(&overlay->anim, config, paws, step);
+  // Taps name paws as drawn; mirroring keeps them on that side of the screen.
+  int64_t animation =
+      anim_step(&overlay->anim, config,
+                paws | paw_apply_mirror(taps, overlay->look.mirror_x), &local);
   bool visible = overlay_visible(overlay);
   if (!visible) {
     if (overlay->shown_visible ||
         overlay->shown_generation != overlay->generation) {
       draw(overlay, false);
     }
+    // Hidden overlays only need waking when a subscriber sees the change.
+    if (observed) {
+      earliest(deadline, animation);
+    }
     return true;
   }
   earliest(deadline, animation);
   bool stale = overlay->shown_generation != overlay->generation ||
                !overlay->shown_visible;
-  if (!stale && overlay->anim.frame == overlay->shown_frame) {
+  if (!stale && overlay->anim.pose == overlay->shown_pose &&
+      overlay->anim.face == overlay->shown_face &&
+      overlay->anim.effect == overlay->shown_effect) {
     return true;
   }
   // Frame changes, but not visibility or appearance changes, respect fps.
@@ -598,11 +638,15 @@ bongocat_error_t wayland_prepare(struct pollfd *pfd, int64_t *deadline) {
     }
     anim_step_t step = {.now = monotonic_us(),
                         .input_time = pending_time,
+                        .held = config->enable_hand_mapping ? pending_held : 0,
+                        .presses = pending_presses,
                         .paused = paused,
                         .sleeping = sleeping};
-    pending_paws = 0;
+    unsigned taps = pending_taps;
+    pending_paws = pending_presses = pending_taps = 0;
     for (size_t i = 0; i < MAX_OUTPUTS; i++) {
-      if (overlays[i].surface && !render(&overlays[i], paws, &step, deadline)) {
+      if (overlays[i].surface &&
+          !render(&overlays[i], paws, taps, &step, deadline)) {
         mark_failed(overlays[i].output_id);
         teardown(&overlays[i]);
         reconcile_pending = true;
@@ -652,19 +696,71 @@ void wayland_set_sleeping(bool value) {
   sleeping = value;
 }
 
+void wayland_set_observed(bool value) {
+  observed = value;
+}
+
 void wayland_set_paused(bool value) {
   paused = value;
-  pending_paws = 0;
+  pending_paws = pending_presses = pending_taps = 0;
   int64_t now = monotonic_us();
   for (size_t i = 0; i < MAX_OUTPUTS; i++) {
     anim_reset(&overlays[i].anim, config, now);
   }
 }
 
-void wayland_add_paws(unsigned paws, int64_t time) {
-  if (!paused && paws) {
-    pending_paws |= paws;
-    pending_time = time;
+void wayland_add_input(const input_batch_t *batch) {
+  if (!paused && batch->pressed) {
+    pending_paws |= batch->pressed;
+    pending_presses = batch->presses > UINT_MAX - pending_presses
+                          ? UINT_MAX
+                          : pending_presses + batch->presses;
+    pending_time = batch->time;
+  }
+  pending_held = batch->held;
+}
+
+void wayland_tap(unsigned paws) {
+  if (!paused) {
+    pending_taps |= paws;
+    pending_time = monotonic_us();
+  }
+}
+
+void wayland_emote(int emote) {
+  int64_t now = monotonic_us();
+  for (size_t i = 0; i < MAX_OUTPUTS; i++) {
+    if (overlays[i].surface) {
+      anim_emote(&overlays[i].anim, emote, now);
+    }
+  }
+}
+
+void wayland_status(wayland_status_t *status) {
+  *status = (wayland_status_t){.emote = EMOTE_NONE};
+  // Hidden overlays are not stepped when nobody watches them, so the report
+  // steps a copy of each overlay's state to now.
+  anim_step_t step = {
+      .now = monotonic_us(), .paused = paused, .sleeping = sleeping};
+  for (size_t i = 0; i < MAX_OUTPUTS; i++) {
+    const overlay_t *overlay = &overlays[i];
+    if (!overlay->surface) {
+      continue;
+    }
+    anim_state_t anim = overlay->anim;
+    step.held = config->enable_hand_mapping
+                    ? paw_apply_mirror(pending_held, overlay->look.mirror_x)
+                    : 0;
+    anim_step(&anim, config, 0, &step);
+    status->overlays[status->num_overlays].name = outputs[i].name;
+    status->overlays[status->num_overlays].visible =
+        overlay->configured && overlay_visible(overlay);
+    status->num_overlays++;
+    status->asleep |= anim.asleep;
+    status->frenzy |= anim.frenzy;
+    if (status->emote == EMOTE_NONE) {
+      status->emote = anim.emote;
+    }
   }
 }
 

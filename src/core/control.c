@@ -26,6 +26,13 @@ static struct {
   int fd;
   int64_t deadline;
 } clients[CONTROL_MAX_CLIENTS];
+// Clients that asked for state pushes; pending means the newest push has not
+// been sent yet.
+static struct {
+  int fd;
+  bool pending;
+} subscribers[CONTROL_MAX_SUBSCRIBERS];
+static char latest[CONTROL_REPLY_MAX];  // Newest push, framed; "" before one
 
 // $XDG_RUNTIME_DIR/bongocat.SUFFIX, refusing a runtime directory that other
 // users could write; /tmp/bongocat-UID.SUFFIX without one.
@@ -136,6 +143,10 @@ int control_start(void) {
   for (size_t i = 0; i < CONTROL_MAX_CLIENTS; i++) {
     clients[i].fd = -1;
   }
+  for (size_t i = 0; i < CONTROL_MAX_SUBSCRIBERS; i++) {
+    subscribers[i].fd = -1;
+  }
+  latest[0] = '\0';
   return 0;
 }
 
@@ -160,12 +171,58 @@ static void accept_clients(void) {
   }
 }
 
+static void drop_subscriber(size_t i) {
+  close(subscribers[i].fd);
+  subscribers[i].fd = -1;
+  subscribers[i].pending = false;
+}
+
+// A slow subscriber skips intermediate states: only the newest is kept.
+static void flush_subscriber(size_t i) {
+  if (subscribers[i].fd < 0 || !subscribers[i].pending) {
+    return;
+  }
+  if (send(subscribers[i].fd, latest, strlen(latest),
+           MSG_DONTWAIT | MSG_NOSIGNAL) >= 0) {
+    subscribers[i].pending = false;
+  } else if (errno != EAGAIN && errno != EINTR) {
+    drop_subscriber(i);
+  }
+}
+
+// Subscribers never send after subscribing: readable means hung up or
+// misbehaving.
+static void service_subscribers(void) {
+  for (size_t i = 0; i < CONTROL_MAX_SUBSCRIBERS; i++) {
+    if (subscribers[i].fd < 0) {
+      continue;
+    }
+    char byte;
+    if (recv(subscribers[i].fd, &byte, 1, MSG_DONTWAIT) >= 0 ||
+        (errno != EAGAIN && errno != EINTR)) {
+      drop_subscriber(i);
+      continue;
+    }
+    flush_subscriber(i);
+  }
+}
+
+static int free_subscriber(void) {
+  for (int i = 0; i < CONTROL_MAX_SUBSCRIBERS; i++) {
+    if (subscribers[i].fd < 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 void control_process(int (*handler)(const char *request, char *reply,
                                     size_t size)) {
   if (server < 0) {
     return;
   }
   accept_clients();
+  service_subscribers();
   for (size_t i = 0; i < CONTROL_MAX_CLIENTS; i++) {
     int fd = clients[i].fd;
     if (fd < 0) {
@@ -178,31 +235,79 @@ void control_process(int (*handler)(const char *request, char *reply,
         monotonic_us() < clients[i].deadline) {
       continue;
     }
-    // Requests are short NUL-free strings; anything else is dropped.
-    if (length > 0 && (size_t)length < sizeof(request) &&
-        !memchr(request, '\0', (size_t)length)) {
-      request[length] = '\0';
-      char detail[480];
-      int status = handler(request, detail, sizeof(detail));
-      char response[512];
-      snprintf(response, sizeof(response), "%d %s", status, detail);
-      if (send(fd, response, strlen(response), MSG_NOSIGNAL) < 0) {
-        // The client gave up; nothing to report.
-      }
-    }
-    close(fd);
     clients[i].fd = -1;
+    // Requests are short NUL-free strings; anything else is dropped.
+    if (length <= 0 || (size_t)length >= sizeof(request) ||
+        memchr(request, '\0', (size_t)length)) {
+      close(fd);
+      continue;
+    }
+    request[length] = '\0';
+    bool subscribe = strcmp(request, "subscribe") == 0;
+    int slot = subscribe ? free_subscriber() : -1;
+    char detail[CONTROL_DETAIL_MAX];
+    int status = 1;
+    if (subscribe && slot < 0) {
+      snprintf(detail, sizeof(detail), "too many subscribers");
+    } else {
+      status = handler(request, detail, sizeof(detail));
+    }
+    char response[CONTROL_REPLY_MAX];
+    snprintf(response, sizeof(response), "%d %s", status, detail);
+    bool sent = send(fd, response, strlen(response), MSG_NOSIGNAL) >= 0;
+    if (sent && subscribe && slot >= 0 && status == 0) {
+      // The reply is the current state: record it so the next push to this
+      // subscriber is a change, and tell the others if it is one.
+      control_publish(detail);
+      subscribers[slot].fd = fd;
+      subscribers[slot].pending = false;
+    } else {
+      close(fd);
+    }
   }
 }
 
-size_t control_fds(int *fds, size_t capacity) {
+void control_publish(const char *state) {
+  char framed[CONTROL_REPLY_MAX];
+  int length = snprintf(framed, sizeof(framed), "0 %s", state);
+  if (length < 0 || (size_t)length >= sizeof(framed) ||
+      strcmp(framed, latest) == 0) {
+    return;
+  }
+  memcpy(latest, framed, (size_t)length + 1);
+  for (size_t i = 0; i < CONTROL_MAX_SUBSCRIBERS; i++) {
+    subscribers[i].pending = subscribers[i].fd >= 0;
+    flush_subscriber(i);
+  }
+}
+
+bool control_has_subscribers(void) {
+  for (size_t i = 0; server >= 0 && i < CONTROL_MAX_SUBSCRIBERS; i++) {
+    if (subscribers[i].fd >= 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+size_t control_pollfds(struct pollfd *fds, size_t capacity) {
   size_t count = 0;
-  if (server >= 0 && count < capacity) {
-    fds[count++] = server;
+  if (server < 0) {
+    return 0;
+  }
+  if (count < capacity) {
+    fds[count++] = (struct pollfd){.fd = server, .events = POLLIN};
   }
   for (size_t i = 0; i < CONTROL_MAX_CLIENTS && count < capacity; i++) {
     if (clients[i].fd >= 0) {
-      fds[count++] = clients[i].fd;
+      fds[count++] = (struct pollfd){.fd = clients[i].fd, .events = POLLIN};
+    }
+  }
+  for (size_t i = 0; i < CONTROL_MAX_SUBSCRIBERS && count < capacity; i++) {
+    if (subscribers[i].fd >= 0) {
+      fds[count++] = (struct pollfd){
+          .fd = subscribers[i].fd,
+          .events = (short)(POLLIN | (subscribers[i].pending ? POLLOUT : 0))};
     }
   }
   return count;
@@ -225,13 +330,22 @@ void control_cleanup(void) {
         close(clients[i].fd);
       }
     }
+    // Subscribers see end-of-file and exit successfully.
+    for (size_t i = 0; i < CONTROL_MAX_SUBSCRIBERS; i++) {
+      if (subscribers[i].fd >= 0) {
+        drop_subscriber(i);
+      }
+    }
     close(server);
     unlink(socket_path);
   }
   server = -1;
+  latest[0] = '\0';
 }
 
-int control_request(const char *request) {
+// Connects to the running instance. Returns 0, 1 on failure, or 2 when no
+// instance is running.
+static int connect_instance(int *out) {
   char filename[sizeof(socket_path)];
   if (runtime_path(filename, sizeof(filename), "sock") < 0) {
     return 1;
@@ -248,12 +362,26 @@ int control_request(const char *request) {
     close(fd);
     return saved == ENOENT || saved == ECONNREFUSED ? 2 : 1;
   }
-  if (!same_user(fd) || send(fd, request, strlen(request), MSG_NOSIGNAL) < 0) {
+  if (!same_user(fd)) {
+    close(fd);
+    return 1;
+  }
+  *out = fd;
+  return 0;
+}
+
+int control_request(const char *request) {
+  int fd;
+  int result = connect_instance(&fd);
+  if (result) {
+    return result;
+  }
+  if (send(fd, request, strlen(request), MSG_NOSIGNAL) < 0) {
     close(fd);
     return 1;
   }
   struct pollfd pfd = {.fd = fd, .events = POLLIN};
-  char response[512];
+  char response[CONTROL_REPLY_MAX];
   ssize_t length = poll(&pfd, 1, 1500) > 0
                        ? recv(fd, response, sizeof(response) - 1, 0)
                        : -1;
@@ -264,4 +392,45 @@ int control_request(const char *request) {
   response[length] = '\0';
   printf("%s\n", response + 2);
   return response[0] == '0' && response[1] == ' ' ? 0 : 1;
+}
+
+int control_subscribe(void) {
+  int fd;
+  if (connect_instance(&fd) != 0) {
+    return 1;
+  }
+  if (send(fd, "subscribe", strlen("subscribe"), MSG_NOSIGNAL) < 0) {
+    close(fd);
+    return 1;
+  }
+  int result = 0;
+  char frame[CONTROL_REPLY_MAX];
+  for (;;) {
+    struct pollfd pfd = {.fd = fd, .events = POLLIN};
+    if (poll(&pfd, 1, -1) < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      result = 1;
+      break;
+    }
+    ssize_t length = recv(fd, frame, sizeof(frame) - 1, 0);
+    if (length < 0 && (errno == EAGAIN || errno == EINTR)) {
+      continue;
+    }
+    if (length <= 0) {
+      result = length < 0;  // End of file: the instance stopped
+      break;
+    }
+    frame[length] = '\0';
+    if (length < 2 || frame[0] != '0' || frame[1] != ' ') {
+      fprintf(stderr, "%s\n", length > 2 ? frame + 2 : frame);
+      result = 1;
+      break;
+    }
+    printf("%s\n", frame + 2);
+    fflush(stdout);
+  }
+  close(fd);
+  return result;
 }

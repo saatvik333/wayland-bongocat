@@ -16,6 +16,12 @@ cat_y_offset=10
 # Flip horizontally or vertically.
 mirror_x=0
 mirror_y=0
+# Colors as #RRGGBB, replacing the artwork's white, outline black, pink paw
+# pads and hearts, and red impact lines.
+cat_color=#ffffff
+cat_outline_color=#000000
+cat_accent_color=#f0abab
+cat_impact_color=#db3636
 
 # --- Bar ----------------------------------------------------------------------
 
@@ -23,6 +29,8 @@ mirror_y=0
 overlay_height=50
 # Background opacity, 0 (transparent) to 255.
 overlay_opacity=150
+# Background color as #RRGGBB; its opacity is overlay_opacity.
+overlay_color=#000000
 # top or bottom.
 overlay_position=top
 # background, bottom, top or overlay. overlay stays above fullscreen windows.
@@ -38,10 +46,12 @@ follow_active_monitor=1
 # Comma-separated monitors to show a cat on. See `bongocat --list-monitors`.
 # monitor=eDP-1,HDMI-A-1
 
-# --- Keyboards ----------------------------------------------------------------
+# --- Input devices ------------------------------------------------------------
 
-# Every keyboard is read unless devices are selected below. Both settings can
-# be repeated. `bongocat --list-devices` prints lines to paste.
+# Kinds of devices that play the paws: keyboard, mouse, gamepad.
+input_sources=keyboard
+# Every device of those kinds is read unless devices are selected below. Both
+# settings can be repeated. `bongocat --list-devices` prints lines to paste.
 # keyboard_device=/dev/input/by-id/usb-Vendor_Keyboard-event-kbd
 # keyboard_name=AT Translated Set 2 keyboard
 
@@ -49,18 +59,22 @@ follow_active_monitor=1
 
 # Maximum frame changes per second, 1-120.
 fps=60
-# Milliseconds a paw stays down after a key press, 10-5000.
+# Minimum milliseconds a paw stays down after a press, 10-5000. A held key or
+# button keeps it down.
 keypress_duration=100
-# 1: keys on the left half of the keyboard play the left paw.
-# 0: each key press plays a random paw.
+# 1: the left keyboard half, left mouse buttons and the gamepad's left side
+# play the left paw. 0: each press plays a random paw.
 enable_hand_mapping=1
 # Frame shown while idle: 0 both paws up, 1 left down, 2 right down,
 # 3 both down, 4 sleeping.
 idle_frame=0
-# Tap a random paw every N seconds without input (0 disables), holding it for
-# test_animation_duration milliseconds.
-test_animation_interval=0
-test_animation_duration=200
+# Directory of replacement SVGs named like the built-in ones; see README.
+# skin_dir=~/.config/bongocat/skin
+# While idle, blink, twitch an ear or yawn about every N seconds, 0-3600
+# (0 disables).
+idle_animation_interval=20
+# Presses within one second that make the cat frantic, 0-100 (0 disables).
+frenzy_threshold=10
 
 # --- Sleep --------------------------------------------------------------------
 

@@ -36,6 +36,11 @@ typedef struct {
   int mirror_x;          // Reflect across the vertical axis
   int mirror_y;          // Reflect across the horizontal axis
   int disable_fullscreen_hide;
+  int overlay_color;      // 0xRRGGBB; alpha is overlay_opacity
+  int cat_color;          // Replaces the artwork's white
+  int cat_outline_color;  // Replaces black
+  int cat_accent_color;   // Replaces pink
+  int cat_impact_color;   // Replaces red
 } appearance_t;
 
 typedef struct {
@@ -57,12 +62,14 @@ typedef struct {
   int num_keyboard_devices;
   char **keyboard_names;
   int num_keyboard_names;
+  int input_sources;  // SOURCE_* bits of devices that play the paws
 
   int fps;
   int keypress_duration;        // ms
   int idle_frame;               // Frame index shown while idle
-  int test_animation_duration;  // ms
-  int test_animation_interval;  // s, 0 disables
+  char *skin_dir;               // Replacement artwork; NULL is built-in
+  int idle_animation_interval;  // Mean s between idle animations, 0 disables
+  int frenzy_threshold;         // Presses per second for frenzy, 0 disables
   int enable_hand_mapping;      // 0 picks a random paw per keypress
 
   int enable_scheduled_sleep;

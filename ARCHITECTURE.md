@@ -5,8 +5,8 @@ Two processes, each single-threaded:
 - The **renderer** owns the Wayland connection and draws one overlay per
   selected monitor.
 - The **input helper** (`bongocat --input-helper`, spawned through
-  `/proc/self/exe`) reads keyboards and sends the renderer only paw bits,
-  timestamps and device counts.
+  `/proc/self/exe`) reads keyboards, mice and gamepads and sends the renderer
+  only pressed and held paw bits, press counts, timestamps and device counts.
 
 Runtime dependencies are `libwayland-client`, libc and Linux evdev.
 
@@ -24,8 +24,10 @@ Runtime dependencies are `libwayland-client`, libc and Linux evdev.
 3. `wayland_dispatch()` reads display events; every other source is handled
    only when its descriptor fired or its deadline passed.
 
-An idle cat has no deadline at all, so it sleeps in `poll()` until something
-happens. Scheduled sleep uses a `CLOCK_REALTIME` timerfd armed for the next
+With `idle_animation_interval=0` an idle cat has no deadline at all, so it
+sleeps in `poll()` until something happens; otherwise its only deadline is the
+next blink, ear twitch or yawn, 10-30 s away by default. Scheduled sleep uses a
+`CLOCK_REALTIME` timerfd armed for the next
 boundary, which also fires correctly after suspend or clock changes. When the
 Wayland socket is full, the renderer stops queueing requests and waits for
 `POLLOUT` while controls keep working.
@@ -56,13 +58,21 @@ drawing.
 
 ## Animation (`graphics/animation.c`)
 
-The five SVG frames are embedded with `.incbin` (`src/graphics/assets.S`) and
-parsed once. Each overlay rasterizes them at its own size and orientation into
-a `frame_cache_t`. `anim_step()` is a pure function of the overlay's
-`anim_state_t`, the configuration, the paws pressed since the last turn, and
-the time; it returns the next time the frame can change. Paws are mirrored per
-overlay; with `enable_hand_mapping=0` one random paw is chosen per input batch
-so every monitor agrees.
+The artwork is embedded with `.incbin` (`src/graphics/assets.S`) and parsed at
+startup; `skin_dir` replaces it on start and on each reload. It holds five
+poses that fill the cat rectangle, an ear-twitch pose, and faces and effects
+drawn over a pose. Each overlay rasterizes them at its own size, orientation
+and palette into a `frame_cache_t`, keyed by those and the skin; every
+rasterization recolors from the parsed original colors, and overlays are
+cropped to what they paint.
+`anim_step()` depends only on the overlay's `anim_state_t`, the configuration,
+the paws pressed and held since the last turn, the press count, and the time;
+besides the random choice of idle animations it has no side effects. It picks
+a pose, a face and an effect, and returns the next time any can change: a paw
+release, an idle animation, an emote beat or end, idle sleep, or the moment
+the presses of the last second drop below `frenzy_threshold`. Paws are
+mirrored per overlay; with `enable_hand_mapping=0` one random paw is chosen
+per input batch so every monitor agrees.
 
 ## Focus and fullscreen
 
@@ -111,6 +121,11 @@ Controls use a mode-0600 `SOCK_SEQPACKET` socket, same-UID `SO_PEERCRED`
 checks, bounded requests and a one-second client deadline. `--toggle` stops
 the running instance through the socket, never by PID.
 
+A `subscribe` request keeps its connection: up to eight subscribers get the
+JSON state after every event-loop turn that changed it. Pushes are
+nonblocking and only the newest is kept, so a stalled subscriber skips states
+instead of growing a queue; one that hangs up or writes is dropped.
+
 ## Input and privileges (`platform/input.c`)
 
 For setgid installations the renderer drops real, effective and saved group
@@ -119,12 +134,15 @@ that. The helper regains the group only while opening devices.
 
 The helper authenticates its inherited socket, closes inherited descriptors,
 and exits when the renderer's socket hangs up. Without selectors it opens
-every device with keyboard keys (`EVIOCGBIT`); explicit paths match by device
-number, so `by-id` and `by-path` links work and duplicates are skipped. An
-inotify watch on `/dev/input` rescans 100 ms after devices appear or change
-permissions, so hotplug needs no timer. Devices that hang up or fail are
-closed. Only key-press events are turned into paw bits; keycodes never leave
-the helper.
+every device of an enabled `input_sources` kind (`EVIOCGBIT`: keyboard keys,
+`BTN_LEFT`, `BTN_SOUTH`); explicit paths match by device number, so `by-id`
+and `by-path` links work and duplicates are skipped. An inotify watch on
+`/dev/input` rescans 100 ms after devices appear or change permissions, so
+hotplug needs no timer. Devices that hang up or fail are closed. Each device
+tracks which counted codes are down, so held paws survive autorepeat; after
+`SYN_DROPPED` it re-reads the state with `EVIOCGKEY`. A message is sent when
+paws are pressed or the held paws change, and resent once a full socket
+drains, so a release is never lost. Keycodes never leave the helper.
 
 When the helper exits, the renderer sees end-of-file, reaps it and restarts it
 after at most five seconds.
