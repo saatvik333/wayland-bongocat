@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 101 500 277">
+  <path style="fill: none; stroke: rgb(0, 0, 0); stroke-width: 10px; stroke-linecap: round;" d="M 166 182 C 182 142 352 132 396 194"/>
+  <path style="fill: none; stroke: rgb(240, 171, 171); stroke-width: 4.5px; stroke-linecap: round;" d="M 168.5 176 C 186 143 350 135 391.5 187"/>
+  <path style="fill: rgb(255, 255, 255);" d="M 192.007 174.026 C 197.618 159.218 204.549 150.942 208.335 147.132 C 216.085 150.145 230.139 162.522 235.179 169.266 L 236 180 L 190 184 Z"/>
+  <path style="fill: none; stroke: rgb(0, 0, 0); stroke-width: 4px; stroke-linecap: round; stroke-linejoin: round;" d="M 192.007 174.026 C 197.618 159.218 204.549 150.942 208.335 147.132 C 216.085 150.145 230.139 162.522 235.179 169.266"/>
+  <path style="fill: rgb(255, 255, 255);" d="M 347.375 189.312 C 353.549 181.415 369.739 170.835 377.892 169.565 C 388 187 385 204 384.2 222 L 372 222 L 352 200 Z"/>
+  <path style="fill: none; stroke: rgb(0, 0, 0); stroke-width: 4px; stroke-linecap: round; stroke-linejoin: round;" d="M 347.375 189.312 C 353.549 181.415 369.739 170.835 377.892 169.565 C 388 187 385 204 384.2 222"/>
+  <rect style="fill: rgb(240, 171, 171); stroke: rgb(0, 0, 0); stroke-width: 4.5px;" x="155" y="174" width="26" height="40" rx="12" transform="rotate(-32 168 194)"/>
+  <path style="fill: none; stroke: rgb(255, 255, 255); stroke-width: 3.5px; stroke-linecap: round;" d="M 161 186 L 165.5 178.5" transform="rotate(-32 168 194)"/>
+  <rect style="fill: rgb(240, 171, 171); stroke: rgb(0, 0, 0); stroke-width: 4.5px;" x="383" y="188" width="26" height="40" rx="12" transform="rotate(10 396 208)"/>
+  <path style="fill: none; stroke: rgb(255, 255, 255); stroke-width: 3.5px; stroke-linecap: round;" d="M 401 194 L 403 203" transform="rotate(10 396 208)"/>
+</svg>

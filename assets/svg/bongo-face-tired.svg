@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 101 500 277">
+  <ellipse style="fill: rgb(255, 255, 255);" cx="185.6" cy="246.5" rx="10.5" ry="11.5"/>
+  <ellipse style="fill: rgb(255, 255, 255);" cx="288.8" cy="254.3" rx="10.5" ry="11.5"/>
+  <rect style="fill: rgb(255, 255, 255);" x="205" y="242" width="49" height="20" rx="6"/>
+  <path style="fill: rgb(0, 0, 0);" d="M 177.5 247.5 Q 186 243.5 193.9 246.5 C 193.5 252.5 190 255.2 185.8 255.2 C 181.5 255.2 178 252.5 177.5 247.5 Z"/>
+  <path style="fill: rgb(0, 0, 0);" d="M 280.7 254.3 Q 288.6 251.3 297.1 255.3 C 296.6 260.3 293.1 263 288.8 263 C 284.6 263 281.1 260.3 280.7 254.3 Z"/>
+  <path style="fill: none; stroke: rgb(0, 0, 0); stroke-width: 4.5px; stroke-linecap: round;" d="M 174.5 249.5 Q 185 241.5 196 246 M 277.7 256.8 Q 288.6 249.3 299.6 257.8"/>
+  <path style="fill: none; stroke: rgb(165, 150, 205); stroke-width: 3.5px; stroke-linecap: round;" d="M 178.5 261 Q 186 265.5 193.5 261 M 281.7 268.8 Q 289.2 273.3 296.7 268.8"/>
+  <path style="fill: none; stroke: rgb(0, 0, 0); stroke-width: 4px; stroke-linecap: round; stroke-linejoin: round;" d="M 213 253 Q 218.5 249 224 253 Q 229.5 257 235 253 Q 240.5 249 246 253"/>
+</svg>

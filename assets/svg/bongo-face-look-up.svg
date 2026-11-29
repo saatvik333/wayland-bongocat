@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 101 500 277">
+  <ellipse style="fill: rgb(255, 255, 255);" cx="185.6" cy="246.5" rx="10.5" ry="11.5"/>
+  <ellipse style="fill: rgb(255, 255, 255);" cx="288.8" cy="254.3" rx="10.5" ry="11.5"/>
+  <ellipse style="fill: rgb(0, 0, 0);" cx="185.6" cy="241" rx="7.4" ry="8.4"/>
+  <ellipse style="fill: rgb(0, 0, 0);" cx="288.8" cy="248.8" rx="7.4" ry="8.4"/>
+  <circle style="fill: rgb(255, 255, 255);" cx="183" cy="237.5" r="2.4"/>
+  <circle style="fill: rgb(255, 255, 255);" cx="286.2" cy="245.3" r="2.4"/>
+</svg>

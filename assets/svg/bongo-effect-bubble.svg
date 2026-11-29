@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 101 500 277">
+  <path style="fill: rgb(255, 255, 255); stroke: rgb(0, 0, 0); stroke-width: 4px; stroke-linejoin: round;" d="M 419 112 L 455 112 Q 469 112 469 126 L 469 141 Q 469 155 455 155 L 432 155 L 405 170 L 414 155 Q 405 153 405 141 L 405 126 Q 405 112 419 112 Z"/>
+  <path style="fill: rgb(219, 54, 54); stroke: rgb(0, 0, 0); stroke-width: 2px; stroke-linejoin: round;" d="M 432 119 L 442 119 L 439.5 139 L 434.5 139 Z"/>
+  <circle style="fill: rgb(219, 54, 54); stroke: rgb(0, 0, 0); stroke-width: 2px;" cx="437" cy="147" r="4"/>
+</svg>

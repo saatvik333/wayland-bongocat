@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 101 500 277">
+  <ellipse style="fill: rgb(0, 0, 0); fill-opacity: 0.18;" cx="122.0" cy="366" rx="30.32" ry="5"/>
+  <path style="fill: rgb(196, 122, 66); stroke: rgb(0, 0, 0); stroke-width: 4px; stroke-linejoin: round;" d="M 91.0 312 C 93.0 336 95.68 348 99.68 360 Q 122.0 370 144.32 360 C 148.32 348 151.0 336 153.0 312 Z"/>
+  <path style="fill: none; stroke: rgb(232, 168, 110); stroke-width: 4px; stroke-linecap: round;" d="M 100.0 324 C 102.0 338 102.68 344 104.68 352"/>
+  <path style="fill: none; stroke: rgb(120, 70, 38); stroke-width: 7px;" d="M 92.5 321 Q 122.0 334 151.5 321"/>
+  <rect style="fill: rgb(226, 226, 234); stroke: rgb(0, 0, 0); stroke-width: 1.5px;" x="100.3" y="325.0" width="5" height="7" rx="2"/>
+  <rect style="fill: rgb(226, 226, 234); stroke: rgb(0, 0, 0); stroke-width: 1.5px;" x="119.5" y="330.0" width="5" height="7" rx="2"/>
+  <rect style="fill: rgb(226, 226, 234); stroke: rgb(0, 0, 0); stroke-width: 1.5px;" x="138.7" y="325.0" width="5" height="7" rx="2"/>
+  <ellipse style="fill: rgb(250, 238, 214); stroke: rgb(0, 0, 0); stroke-width: 4px;" cx="122.0" cy="312" rx="31.0" ry="9"/>
+  <ellipse style="fill: rgb(255, 250, 238);" cx="114.25" cy="310" rx="12.4" ry="3"/>
+  <ellipse style="fill: rgb(0, 0, 0); fill-opacity: 0.18;" cx="318.0" cy="366" rx="33.2" ry="5"/>
+  <path style="fill: rgb(196, 122, 66); stroke: rgb(0, 0, 0); stroke-width: 4px; stroke-linejoin: round;" d="M 283.0 312 C 285.0 336 288.8 348 292.8 360 Q 318.0 370 343.2 360 C 347.2 348 351.0 336 353.0 312 Z"/>
+  <path style="fill: none; stroke: rgb(232, 168, 110); stroke-width: 4px; stroke-linecap: round;" d="M 292.0 324 C 294.0 338 295.8 344 297.8 352"/>
+  <path style="fill: none; stroke: rgb(120, 70, 38); stroke-width: 7px;" d="M 284.5 321 Q 318.0 334 351.5 321"/>
+  <rect style="fill: rgb(226, 226, 234); stroke: rgb(0, 0, 0); stroke-width: 1.5px;" x="293.8" y="325.0" width="5" height="7" rx="2"/>
+  <rect style="fill: rgb(226, 226, 234); stroke: rgb(0, 0, 0); stroke-width: 1.5px;" x="315.5" y="330.0" width="5" height="7" rx="2"/>
+  <rect style="fill: rgb(226, 226, 234); stroke: rgb(0, 0, 0); stroke-width: 1.5px;" x="337.2" y="325.0" width="5" height="7" rx="2"/>
+  <ellipse style="fill: rgb(250, 238, 214); stroke: rgb(0, 0, 0); stroke-width: 4px;" cx="318.0" cy="312" rx="35.0" ry="9"/>
+  <ellipse style="fill: rgb(255, 250, 238);" cx="309.25" cy="310" rx="14.0" ry="3"/>
+</svg>

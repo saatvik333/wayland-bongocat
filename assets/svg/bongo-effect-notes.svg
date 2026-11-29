@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 101 500 277">
+  <path style="fill: none; stroke: rgb(0, 0, 0); stroke-width: 3.5px; stroke-linecap: round; stroke-linejoin: round;" d="M 160 146 L 160 111 C 165.0 118.0 173.0 120.0 171.0 131.0"/>
+  <ellipse style="fill: rgb(240, 171, 171); stroke: rgb(0, 0, 0); stroke-width: 3.5px;" cx="152.5" cy="147" rx="9.5" ry="7.0" transform="rotate(-22 152.5 147)"/>
+  <path style="fill: none; stroke: rgb(0, 0, 0); stroke-width: 3.5px; stroke-linecap: round;" d="M 426 167 L 426 126 M 462 157 L 462 116"/>
+  <path style="fill: rgb(240, 171, 171); stroke: rgb(0, 0, 0); stroke-width: 3px; stroke-linejoin: round;" d="M 424.5 125 L 463.5 109 L 463.5 119 L 424.5 135 Z"/>
+  <ellipse style="fill: rgb(240, 171, 171); stroke: rgb(0, 0, 0); stroke-width: 3.5px;" cx="418" cy="168" rx="10" ry="7.5" transform="rotate(-22 418 168)"/>
+  <ellipse style="fill: rgb(240, 171, 171); stroke: rgb(0, 0, 0); stroke-width: 3.5px;" cx="454" cy="158" rx="10" ry="7.5" transform="rotate(-22 454 158)"/>
+  <path style="fill: none; stroke: rgb(0, 0, 0); stroke-width: 2.6px; stroke-linecap: round; stroke-linejoin: round;" d="M 482 205 L 482 180 C 485.8 185.2 491.8 186.8 490.2 195.0"/>
+  <ellipse style="fill: rgb(240, 171, 171); stroke: rgb(0, 0, 0); stroke-width: 2.6px;" cx="476.4" cy="206" rx="7.1" ry="5.2" transform="rotate(-22 476.4 206)"/>
+</svg>

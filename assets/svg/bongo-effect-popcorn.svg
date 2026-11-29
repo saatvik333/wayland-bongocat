@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 101 500 277">
+  <path style="fill: rgb(255, 238, 190); stroke: rgb(0, 0, 0); stroke-width: 3.5px; stroke-linejoin: round;" d="M 412 160 C 404 150 412 138 422 142 C 424 130 440 128 444 138 C 452 128 468 134 464 146 C 474 148 474 162 466 164 Z"/>
+  <path style="fill: rgb(255, 255, 255); stroke: rgb(0, 0, 0); stroke-width: 4px; stroke-linejoin: round;" d="M 410 158 L 470 158 L 462 214 L 418 214 Z"/>
+  <path style="fill: rgb(219, 54, 54);" d="M 418 160 L 428 160 L 431 212 L 424 212 Z M 435 160 L 445 160 L 445 212 L 437 212 Z M 452 160 L 462 160 L 456 212 L 449 212 Z"/>
+  <path style="fill: none; stroke: rgb(0, 0, 0); stroke-width: 4px; stroke-linejoin: round;" d="M 410 158 L 470 158 L 462 214 L 418 214 Z"/>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 101 500 277">
+  <circle style="fill: rgb(255, 255, 255);" cx="182.5" cy="242.5" r="3.2"/>
+  <circle style="fill: rgb(255, 255, 255);" cx="188.6" cy="250.5" r="1.6"/>
+  <circle style="fill: rgb(255, 255, 255);" cx="285.7" cy="250.3" r="3.2"/>
+  <circle style="fill: rgb(255, 255, 255);" cx="291.8" cy="258.3" r="1.6"/>
+  <rect style="fill: rgb(255, 255, 255);" x="205" y="242" width="49" height="20" rx="6"/>
+  <path style="fill: none; stroke: rgb(0, 0, 0); stroke-width: 4px; stroke-linecap: round; stroke-linejoin: round;" d="M 217 257 Q 223 250 229.5 254.5 Q 236 250 242 257"/>
+  <path style="fill: none; stroke: rgb(0, 0, 0); stroke-width: 3.5px; stroke-linecap: round;" d="M 176 230.5 Q 186 229 194 224.5 M 280 232 Q 289 237.5 299 238.5"/>
+  <path style="fill: rgb(150, 205, 245); stroke: rgb(0, 0, 0); stroke-width: 2.5px; stroke-linejoin: round;" d="M 177 258 C 181.5 264 183.5 268 180.5 271.5 C 177.5 274.5 171.5 272.5 171.5 268 C 171.5 264.5 174.5 261 177 258 Z"/>
+  <path style="fill: none; stroke: rgb(255, 255, 255); stroke-width: 1.8px; stroke-linecap: round;" d="M 174.5 267 Q 174.5 264.5 176 263"/>
+</svg>
