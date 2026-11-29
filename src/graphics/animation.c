@@ -4,6 +4,7 @@
 #include "graphics/paw_frame.h"
 #include "utils/error.h"
 
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,16 +28,55 @@
 
 // Defined in assets.S as NUL-terminated SVG documents.
 extern const char ASSET_BOTH_UP[], ASSET_LEFT_DOWN[], ASSET_RIGHT_DOWN[];
-extern const char ASSET_BOTH_DOWN[], ASSET_SLEEPING[];
+extern const char ASSET_BOTH_DOWN[], ASSET_SLEEPING[], ASSET_EAR_TWITCH[];
+extern const char ASSET_FACE_BLINK[], ASSET_FACE_YAWN[], ASSET_FACE_SQUINT[];
+extern const char ASSET_FACE_SURPRISE[];
+extern const char ASSET_EFFECT_HEART[], ASSET_EFFECT_SPARKLE[];
+extern const char ASSET_EFFECT_SURPRISE[], ASSET_EFFECT_SWEAT[];
 
-static const char *const ASSETS[NUM_FRAMES] = {
-    [BONGOCAT_FRAME_BOTH_UP] = ASSET_BOTH_UP,
-    [BONGOCAT_FRAME_LEFT_DOWN] = ASSET_LEFT_DOWN,
-    [BONGOCAT_FRAME_RIGHT_DOWN] = ASSET_RIGHT_DOWN,
-    [BONGOCAT_FRAME_BOTH_DOWN] = ASSET_BOTH_DOWN,
-    [BONGOCAT_FRAME_SLEEPING] = ASSET_SLEEPING,
+static const char *const ASSETS[NUM_ART] = {
+    [ART_BOTH_UP] = ASSET_BOTH_UP,
+    [ART_LEFT_DOWN] = ASSET_LEFT_DOWN,
+    [ART_RIGHT_DOWN] = ASSET_RIGHT_DOWN,
+    [ART_BOTH_DOWN] = ASSET_BOTH_DOWN,
+    [ART_SLEEPING] = ASSET_SLEEPING,
+    [ART_EAR_TWITCH] = ASSET_EAR_TWITCH,
+    [ART_FACE_BLINK] = ASSET_FACE_BLINK,
+    [ART_FACE_YAWN] = ASSET_FACE_YAWN,
+    [ART_FACE_SQUINT] = ASSET_FACE_SQUINT,
+    [ART_FACE_SURPRISE] = ASSET_FACE_SURPRISE,
+    [ART_EFFECT_HEART] = ASSET_EFFECT_HEART,
+    [ART_EFFECT_SPARKLE] = ASSET_EFFECT_SPARKLE,
+    [ART_EFFECT_SURPRISE] = ASSET_EFFECT_SURPRISE,
+    [ART_EFFECT_SWEAT] = ASSET_EFFECT_SWEAT,
 };
-static NSVGimage *svgs[NUM_FRAMES];
+
+static const char *const ART_FILES[NUM_ART] = {
+    [ART_BOTH_UP] = "bongo-both-up.svg",
+    [ART_LEFT_DOWN] = "bongo-left-down.svg",
+    [ART_RIGHT_DOWN] = "bongo-right-down.svg",
+    [ART_BOTH_DOWN] = "bongo-both-down.svg",
+    [ART_SLEEPING] = "bongo-sleeping.svg",
+    [ART_EAR_TWITCH] = "bongo-ear-twitch.svg",
+    [ART_FACE_BLINK] = "bongo-face-blink.svg",
+    [ART_FACE_YAWN] = "bongo-face-yawn.svg",
+    [ART_FACE_SQUINT] = "bongo-face-squint.svg",
+    [ART_FACE_SURPRISE] = "bongo-face-surprise.svg",
+    [ART_EFFECT_HEART] = "bongo-effect-heart.svg",
+    [ART_EFFECT_SPARKLE] = "bongo-effect-sparkle.svg",
+    [ART_EFFECT_SURPRISE] = "bongo-effect-surprise.svg",
+    [ART_EFFECT_SWEAT] = "bongo-effect-sweat.svg",
+};
+
+typedef struct {
+  NSVGimage *svg;  // NULL when a skin lacks this optional art
+  uint32_t *fill;  // Original shape colors, one per shape
+  uint32_t *stroke;
+} art_t;
+
+static art_t art[NUM_ART];
+static unsigned skin_id;  // Changes whenever art changes
+static bool skin_embedded;
 static NSVGrasterizer *rasterizer;
 static uint32_t random_state = 1;
 
@@ -44,27 +84,67 @@ static uint32_t random_state = 1;
 // ARTWORK
 // =============================================================================
 
-void animation_cleanup(void) {
-  for (int i = 0; i < NUM_FRAMES; i++) {
-    nsvgDelete(svgs[i]);
-    svgs[i] = NULL;
+static void free_art(art_t set[NUM_ART]) {
+  for (int i = 0; i < NUM_ART; i++) {
+    nsvgDelete(set[i].svg);
+    free(set[i].fill);
+    free(set[i].stroke);
+    set[i] = (art_t){0};
   }
+}
+
+// Parses text, which nsvgParse modifies, and records its shape colors.
+static bool parse_art(char *text, art_t *out) {
+  *out = (art_t){.svg = nsvgParse(text, "px", 96.0F)};
+  if (!out->svg) {
+    return false;
+  }
+  size_t count = 0;
+  for (NSVGshape *shape = out->svg->shapes; shape; shape = shape->next) {
+    count++;
+  }
+  out->fill = calloc(count ? count : 1, sizeof(*out->fill));
+  out->stroke = calloc(count ? count : 1, sizeof(*out->stroke));
+  if (!out->fill || !out->stroke) {
+    return false;
+  }
+  size_t i = 0;
+  for (NSVGshape *shape = out->svg->shapes; shape; shape = shape->next, i++) {
+    out->fill[i] = shape->fill.color;
+    out->stroke[i] = shape->stroke.color;
+  }
+  return true;
+}
+
+static bool load_art(art_t out[NUM_ART]) {
+  for (int i = 0; i < NUM_ART; i++) {
+    char *copy = strdup(ASSETS[i]);
+    bool parsed = copy && parse_art(copy, &out[i]);
+    free(copy);
+    if (!parsed || out[i].svg->width <= 0 || out[i].svg->height <= 0) {
+      bongocat_log_error("Failed to parse embedded %s", ART_FILES[i]);
+      free_art(out);
+      return false;
+    }
+  }
+  return true;
+}
+
+void animation_cleanup(void) {
+  free_art(art);
+  skin_embedded = false;
+  skin_id++;
   nsvgDeleteRasterizer(rasterizer);
   rasterizer = NULL;
 }
 
 bongocat_error_t animation_init(void) {
-  for (int i = 0; i < NUM_FRAMES; i++) {
-    // nsvgParse modifies its input.
-    char *copy = strdup(ASSETS[i]);
-    svgs[i] = copy ? nsvgParse(copy, "px", 96.0F) : NULL;
-    free(copy);
-    if (!svgs[i] || svgs[i]->width <= 0 || svgs[i]->height <= 0) {
-      bongocat_log_error("Failed to parse embedded frame %d", i);
-      animation_cleanup();
-      return BONGOCAT_ERROR_MEMORY;
-    }
+  if (!load_art(art)) {
+    animation_cleanup();
+    return BONGOCAT_ERROR_MEMORY;
   }
+  skin_embedded = true;
+  skin_id++;
   rasterizer = nsvgCreateRasterizer();
   if (!rasterizer) {
     animation_cleanup();
@@ -76,28 +156,108 @@ bongocat_error_t animation_init(void) {
   return BONGOCAT_SUCCESS;
 }
 
+float animation_aspect(void) {
+  const NSVGimage *svg = art[ART_BOTH_UP].svg;
+  return svg ? svg->width / svg->height : 0.0F;
+}
+
 // =============================================================================
 // FRAME CACHE
 // =============================================================================
 
 void frame_cache_free(frame_cache_t *cache) {
-  for (int i = 0; i < NUM_FRAMES; i++) {
+  for (int i = 0; i < NUM_ART; i++) {
     free(cache->frames[i].data);
   }
   *cache = (frame_cache_t){0};
 }
 
-static uint8_t *rasterize(const NSVGimage *svg, int width, int height,
-                          bool mirror_x, bool mirror_y) {
+static bool same_key(const frame_key_t *a, const frame_key_t *b) {
+  return a->width == b->width && a->height == b->height &&
+         a->mirror_x == b->mirror_x && a->mirror_y == b->mirror_y &&
+         a->palette.cat == b->palette.cat &&
+         a->palette.outline == b->palette.outline &&
+         a->palette.accent == b->palette.accent &&
+         a->palette.impact == b->palette.impact;
+}
+
+// Bounds of the painted shapes in image units; false when nothing is painted.
+static bool painted_bounds(const NSVGimage *svg, float bounds[4]) {
+  bool any = false;
+  for (const NSVGshape *shape = svg->shapes; shape; shape = shape->next) {
+    bool stroked =
+        shape->stroke.type != NSVG_PAINT_NONE && shape->strokeWidth > 0;
+    if (!(shape->flags & NSVG_FLAGS_VISIBLE) ||
+        (shape->fill.type == NSVG_PAINT_NONE && !stroked)) {
+      continue;
+    }
+    // Miter joins and square caps reach past half the stroke width.
+    float reach = 1.0F;
+    if (shape->strokeLineJoin == NSVG_JOIN_MITER) {
+      reach = fmaxf(reach, shape->miterLimit);
+    }
+    if (shape->strokeLineCap == NSVG_CAP_SQUARE) {
+      reach = fmaxf(reach, 1.5F);
+    }
+    float pad = stroked ? shape->strokeWidth * 0.5F * reach : 0.0F;
+    float box[4] = {shape->bounds[0] - pad, shape->bounds[1] - pad,
+                    shape->bounds[2] + pad, shape->bounds[3] + pad};
+    if (!any) {
+      memcpy(bounds, box, sizeof(box));
+      any = true;
+    } else {
+      bounds[0] = fminf(bounds[0], box[0]);
+      bounds[1] = fminf(bounds[1], box[1]);
+      bounds[2] = fmaxf(bounds[2], box[2]);
+      bounds[3] = fmaxf(bounds[3], box[3]);
+    }
+  }
+  return any;
+}
+
+static int clamp_float(float value, int limit) {
+  if (!(value > 0.0F)) {
+    return 0;
+  }
+  return value < (float)limit ? (int)value : limit;
+}
+
+// Rasterizes one artwork for key: poses fill the cat rectangle, overlays are
+// cropped to what they paint. An empty overlay leaves out->data NULL. Returns
+// false when out of memory.
+static bool rasterize(const art_t *item, bool cropped, const frame_key_t *key,
+                      cached_frame_t *out) {
+  *out = (cached_frame_t){0};
+  NSVGimage *svg = item->svg;
+  float scale = (float)key->width / svg->width;
+  int x0 = 0;
+  int y0 = 0;
+  int x1 = key->width;
+  int y1 = key->height;
+  if (cropped) {
+    float bounds[4];
+    if (!painted_bounds(svg, bounds)) {
+      return true;
+    }
+    x0 = clamp_float(floorf(bounds[0] * scale) - 1.0F, key->width);
+    y0 = clamp_float(floorf(bounds[1] * scale) - 1.0F, key->height);
+    x1 = clamp_float(ceilf(bounds[2] * scale) + 1.0F, key->width);
+    y1 = clamp_float(ceilf(bounds[3] * scale) + 1.0F, key->height);
+    if (x1 <= x0 || y1 <= y0) {
+      return true;
+    }
+  }
+  int width = x1 - x0;
+  int height = y1 - y0;
   size_t size = (size_t)width * (size_t)height * 4U;
   uint8_t *rgba = calloc(1, size);
   if (!rgba) {
-    return NULL;
+    return false;
   }
-  nsvgRasterize(rasterizer, (NSVGimage *)svg, 0, 0, (float)width / svg->width,
-                rgba, width, height, width * 4);
+  nsvgRasterize(rasterizer, svg, (float)-x0, (float)-y0, scale, rgba, width,
+                height, width * 4);
   uint32_t *pixels = (uint32_t *)rgba;
-  if (mirror_x) {
+  if (key->mirror_x) {
     for (int y = 0; y < height; y++) {
       uint32_t *row = pixels + ((size_t)y * width);
       for (int left = 0, right = width - 1; left < right; left++, right--) {
@@ -107,7 +267,7 @@ static uint8_t *rasterize(const NSVGimage *svg, int width, int height,
       }
     }
   }
-  if (mirror_y) {
+  if (key->mirror_y) {
     for (int top = 0, bottom = height - 1; top < bottom; top++, bottom--) {
       uint32_t *a = pixels + ((size_t)top * width);
       uint32_t *b = pixels + ((size_t)bottom * width);
@@ -128,54 +288,61 @@ static uint8_t *rasterize(const NSVGimage *svg, int width, int height,
     rgba[i + 1] = (uint8_t)((g * a) / 255);
     rgba[i + 2] = (uint8_t)((r * a) / 255);
   }
-  return rgba;
+  *out = (cached_frame_t){
+      .data = rgba,
+      .x = key->mirror_x ? key->width - (x0 + width) : x0,
+      .y = key->mirror_y ? key->height - (y0 + height) : y0,
+      .width = width,
+      .height = height,
+  };
+  return true;
 }
 
-bool frame_cache_update(frame_cache_t *cache, int width, int height,
-                        bool mirror_x, bool mirror_y) {
-  if (cache->frames[0].data && cache->width == width &&
-      cache->height == height && cache->mirror_x == mirror_x &&
-      cache->mirror_y == mirror_y) {
+bool frame_cache_update(frame_cache_t *cache, const frame_key_t *key,
+                        bool *rebuilt) {
+  *rebuilt = false;
+  if (cache->frames[ART_BOTH_UP].data && cache->skin == skin_id &&
+      same_key(&cache->key, key)) {
     return true;
   }
   frame_cache_free(cache);
-  if (!rasterizer || width <= 0 || height <= 0 ||
-      (uint64_t)width * (uint64_t)height * 4 > UINT64_C(256) * 1024 * 1024) {
+  *rebuilt = true;
+  if (!rasterizer || !art[ART_BOTH_UP].svg || key->width <= 0 ||
+      key->height <= 0 ||
+      (uint64_t)key->width * (uint64_t)key->height * 4 >
+          UINT64_C(256) * 1024 * 1024) {
     return false;
   }
-  for (int i = 0; i < NUM_FRAMES; i++) {
-    cache->frames[i] = (cached_frame_t){
-        .data = rasterize(svgs[i], width, height, mirror_x, mirror_y),
-        .width = width,
-        .height = height};
-    if (!cache->frames[i].data) {
+  for (int i = 0; i < NUM_ART; i++) {
+    if (art[i].svg &&
+        !rasterize(&art[i], i >= ART_OVERLAY, key, &cache->frames[i])) {
       frame_cache_free(cache);
       return false;
     }
   }
-  cache->width = width;
-  cache->height = height;
-  cache->mirror_x = mirror_x;
-  cache->mirror_y = mirror_y;
-  bongocat_log_debug("Cached %d frames at %dx%d", NUM_FRAMES, width, height);
+  cache->key = *key;
+  cache->skin = skin_id;
+  bongocat_log_debug("Cached the artwork at %dx%d", key->width, key->height);
   return true;
 }
 
 void blit_frame(uint8_t *dest, int dest_width, int dest_height,
                 const cached_frame_t *frame, int x, int y) {
   // Clip in 64-bit: offsets come from user configuration.
-  int64_t x0 = x < 0 ? -(int64_t)x : 0;
-  int64_t y0 = y < 0 ? -(int64_t)y : 0;
-  int64_t x1 = (int64_t)dest_width - x;
-  int64_t y1 = (int64_t)dest_height - y;
+  int64_t fx = (int64_t)x + frame->x;
+  int64_t fy = (int64_t)y + frame->y;
+  int64_t x0 = fx < 0 ? -fx : 0;
+  int64_t y0 = fy < 0 ? -fy : 0;
+  int64_t x1 = (int64_t)dest_width - fx;
+  int64_t y1 = (int64_t)dest_height - fy;
   x1 = x1 < frame->width ? x1 : frame->width;
   y1 = y1 < frame->height ? y1 : frame->height;
   for (int64_t row = y0; row < y1; row++) {
     const uint8_t *src = frame->data + ((size_t)row * frame->width * 4);
-    uint8_t *out = dest + ((size_t)(row + y) * dest_width * 4);
+    uint8_t *out = dest + ((size_t)(row + fy) * dest_width * 4);
     for (int64_t column = x0; column < x1; column++) {
       const uint8_t *s = src + (column * 4);
-      uint8_t *d = out + ((column + x) * 4);
+      uint8_t *d = out + ((column + fx) * 4);
       uint8_t alpha = s[3];
       if (alpha == 255) {
         memcpy(d, s, 4);
@@ -210,7 +377,9 @@ void anim_reset(anim_state_t *state, const config_t *config, int64_t now) {
   *state = (anim_state_t){
       .next_test = now + seconds_us(config->test_animation_interval),
       .last_input = now,
-      .frame = config->idle_frame,
+      .pose = config->idle_frame,
+      .face = ART_NONE,
+      .effect = ART_NONE,
   };
 }
 
@@ -234,7 +403,8 @@ int64_t anim_step(anim_state_t *state, const config_t *config, unsigned paws,
   int64_t now = step->now;
   if (step->paused) {
     state->left_until = state->right_until = 0;
-    state->frame = config->idle_frame;
+    state->pose = config->idle_frame;
+    state->face = state->effect = ART_NONE;
     return 0;
   }
   // Input during scheduled sleep is discarded, not replayed afterwards.
@@ -251,7 +421,7 @@ int64_t anim_step(anim_state_t *state, const config_t *config, unsigned paws,
           ? state->last_input + seconds_us(config->idle_sleep_timeout)
           : 0;
   if (step->sleeping || (sleep_at && now >= sleep_at)) {
-    state->frame = BONGOCAT_FRAME_SLEEPING;
+    state->pose = ART_SLEEPING;
     return 0;  // Input or the schedule wakes the cat.
   }
   if (config->test_animation_interval && now >= state->next_test) {
@@ -259,7 +429,7 @@ int64_t anim_step(anim_state_t *state, const config_t *config, unsigned paws,
           now + ((int64_t)config->test_animation_duration * 1000));
     state->next_test = now + seconds_us(config->test_animation_interval);
   }
-  state->frame = frame_from_paw_state(
+  state->pose = frame_from_paw_state(
       now < state->left_until, now < state->right_until, config->idle_frame);
   int64_t deadline = 0;
   earliest(&deadline, state->left_until, now);

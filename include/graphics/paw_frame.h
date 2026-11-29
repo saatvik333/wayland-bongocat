@@ -36,13 +36,13 @@ static inline unsigned paw_apply_mirror(unsigned paws, bool mirror) {
 static inline int frame_from_paw_state(bool left_live, bool right_live,
                                        int idle_frame) {
   if (left_live && right_live) {
-    return BONGOCAT_FRAME_BOTH_DOWN;
+    return ART_BOTH_DOWN;
   }
   if (left_live) {
-    return BONGOCAT_FRAME_LEFT_DOWN;
+    return ART_LEFT_DOWN;
   }
   if (right_live) {
-    return BONGOCAT_FRAME_RIGHT_DOWN;
+    return ART_RIGHT_DOWN;
   }
   return idle_frame;
 }

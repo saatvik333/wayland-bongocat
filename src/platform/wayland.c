@@ -75,7 +75,7 @@ typedef struct {
   int64_t next_draw;  // Frame changes are limited to fps
   unsigned generation;
   unsigned shown_generation;  // Generation of the committed buffer
-  int shown_frame;
+  int shown_pose, shown_face, shown_effect;
   bool shown_visible;
   bool configured, resize;
 } overlay_t;
@@ -122,22 +122,25 @@ static void draw(overlay_t *overlay, bool visible) {
   }
   shm_buffer_t *buffer = overlay->buffers[slot];
   buffer_content_t *content = &overlay->content[slot];
-  const cached_frame_t *frame = &overlay->cache.frames[overlay->anim.frame];
+  const frame_cache_t *cache = &overlay->cache;
+  const anim_state_t *anim = &overlay->anim;
   const appearance_t *look = &overlay->look;
   int width = overlay->buffer_width;
   int height = overlay->buffer_height;
+  int cat_width = cache->key.width;
+  int cat_height = cache->key.height;
   int64_t x = scale_offset_120(look->cat_x_offset, overlay->scale);
   int64_t y = scale_offset_120(look->cat_y_offset, overlay->scale) +
-              (((int64_t)height - frame->height) / 2);
+              (((int64_t)height - cat_height) / 2);
   if (look->cat_align == ALIGN_CENTER) {
-    x += ((int64_t)width - frame->width) / 2;
+    x += ((int64_t)width - cat_width) / 2;
   } else if (look->cat_align == ALIGN_RIGHT) {
-    x = (int64_t)width - frame->width - x;
+    x = (int64_t)width - cat_width - x;
   }
   int x0 = clip(clamp_int(x), width);
   int y0 = clip(clamp_int(y), height);
-  int x1 = clip(clamp_int(x + frame->width), width);
-  int y1 = clip(clamp_int(y + frame->height), height);
+  int x1 = clip(clamp_int(x + cat_width), width);
+  int y1 = clip(clamp_int(y + cat_height), height);
   uint32_t background = visible ? (uint32_t)look->overlay_opacity << 24 : 0;
   // Damage is relative to the buffer shown now, which may be the other one.
   bool full = content->generation != overlay->generation ||
@@ -150,8 +153,15 @@ static void draw(overlay_t *overlay, bool visible) {
     fill(buffer, width, x0, y0, x1, y1, background);
   }
   if (visible) {
-    blit_frame(buffer->pixels, width, height, frame, clamp_int(x),
-               clamp_int(y));
+    // A skin may lack the ear-twitch pose; faces and effects are optional.
+    int pose = cache->frames[anim->pose].data ? anim->pose : config->idle_frame;
+    const int layers[] = {pose, anim->face, anim->effect};
+    for (size_t i = 0; i < sizeof(layers) / sizeof(layers[0]); i++) {
+      if (layers[i] != ART_NONE && cache->frames[layers[i]].data) {
+        blit_frame(buffer->pixels, width, height, &cache->frames[layers[i]],
+                   clamp_int(x), clamp_int(y));
+      }
+    }
   }
   buffer->busy = true;
   wl_surface_attach(overlay->surface, buffer->object, 0, 0);
@@ -163,7 +173,9 @@ static void draw(overlay_t *overlay, bool visible) {
   wl_surface_commit(overlay->surface);
   *content = (buffer_content_t){overlay->generation, visible};
   overlay->shown_generation = overlay->generation;
-  overlay->shown_frame = overlay->anim.frame;
+  overlay->shown_pose = anim->pose;
+  overlay->shown_face = anim->face;
+  overlay->shown_effect = anim->effect;
   overlay->shown_visible = visible;
 }
 
@@ -322,7 +334,7 @@ static void create(overlay_t *overlay, const output_ref_t *ref,
       .scale = integer_scale(ref),
       .width = ref->width,
       .height = look->overlay_height,
-      .shown_frame = -1,
+      .shown_pose = -1,
   };
   if (anim) {
     overlay->anim = *anim;
@@ -511,16 +523,24 @@ static bool render(overlay_t *overlay, unsigned paws, const anim_step_t *step,
                        scale_size_120(overlay->height, overlay->scale));
     return false;
   }
-  // The cache only changes with scale or appearance, which already advanced
-  // the generation.
+  // A rebuilt cache changes every frame, so the whole buffer is redrawn.
   int cat_height = scale_size_120(overlay->look.cat_height, overlay->scale);
-  int cat_width =
-      (int)(((int64_t)cat_height * CAT_IMAGE_WIDTH) / CAT_IMAGE_HEIGHT);
-  if (!frame_cache_update(&overlay->cache, cat_width, cat_height,
-                          overlay->look.mirror_x, overlay->look.mirror_y)) {
-    bongocat_log_error("Cannot rasterize the cat at %dx%d", cat_width,
-                       cat_height);
+  int cat_width = (int)((float)cat_height * animation_aspect());
+  frame_key_t key = {
+      .width = cat_width > 0 ? cat_width : 1,
+      .height = cat_height,
+      .mirror_x = overlay->look.mirror_x,
+      .mirror_y = overlay->look.mirror_y,
+      .palette = {0xFFFFFF, 0x000000, 0xF0ABAB, 0xDB3636},
+  };
+  bool rebuilt;
+  if (!frame_cache_update(&overlay->cache, &key, &rebuilt)) {
+    bongocat_log_error("Cannot rasterize the cat at %dx%d", key.width,
+                       key.height);
     return false;
+  }
+  if (rebuilt) {
+    overlay->generation++;
   }
   if (config->enable_hand_mapping) {
     paws = paw_apply_mirror(paws, overlay->look.mirror_x);
@@ -537,7 +557,9 @@ static bool render(overlay_t *overlay, unsigned paws, const anim_step_t *step,
   earliest(deadline, animation);
   bool stale = overlay->shown_generation != overlay->generation ||
                !overlay->shown_visible;
-  if (!stale && overlay->anim.frame == overlay->shown_frame) {
+  if (!stale && overlay->anim.pose == overlay->shown_pose &&
+      overlay->anim.face == overlay->shown_face &&
+      overlay->anim.effect == overlay->shown_effect) {
     return true;
   }
   // Frame changes, but not visibility or appearance changes, respect fps.

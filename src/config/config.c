@@ -65,7 +65,7 @@ static const key_spec_t KEYS[] = {
   {"keyboard_name",           KEY_NAME, 0,                             0, 0, NULL},
   {"fps",                     KEY_INT,  FIELD(fps),                    1, 120, NULL},
   {"keypress_duration",       KEY_INT,  FIELD(keypress_duration),   10, 5000, NULL},
-  {"idle_frame",              KEY_INT,  FIELD(idle_frame),  0, NUM_FRAMES - 1, NULL},
+  {"idle_frame",              KEY_INT,  FIELD(idle_frame),  0, NUM_POSES - 1, NULL},
   {"test_animation_duration", KEY_INT, FIELD(test_animation_duration), 10, 5000,
                                                                              NULL},
   {"test_animation_interval", KEY_INT, FIELD(test_animation_interval), 0, 3600,

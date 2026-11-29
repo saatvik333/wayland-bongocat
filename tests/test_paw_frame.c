@@ -4,16 +4,12 @@
 #include <linux/input-event-codes.h>
 
 int main(void) {
-  int idle = BONGOCAT_FRAME_BOTH_UP;
+  int idle = ART_BOTH_UP;
   TEST_ASSERT(frame_from_paw_state(false, false, idle) == idle);
-  TEST_ASSERT(frame_from_paw_state(true, false, idle) ==
-              BONGOCAT_FRAME_LEFT_DOWN);
-  TEST_ASSERT(frame_from_paw_state(false, true, idle) ==
-              BONGOCAT_FRAME_RIGHT_DOWN);
-  TEST_ASSERT(frame_from_paw_state(true, true, idle) ==
-              BONGOCAT_FRAME_BOTH_DOWN);
-  TEST_ASSERT(frame_from_paw_state(false, false, BONGOCAT_FRAME_SLEEPING) ==
-              BONGOCAT_FRAME_SLEEPING);
+  TEST_ASSERT(frame_from_paw_state(true, false, idle) == ART_LEFT_DOWN);
+  TEST_ASSERT(frame_from_paw_state(false, true, idle) == ART_RIGHT_DOWN);
+  TEST_ASSERT(frame_from_paw_state(true, true, idle) == ART_BOTH_DOWN);
+  TEST_ASSERT(frame_from_paw_state(false, false, ART_SLEEPING) == ART_SLEEPING);
 
   // Keyboard halves: the left side of a QWERTY board plays the left paw.
   TEST_ASSERT(paw_for_keycode(KEY_A) == PAW_LEFT);

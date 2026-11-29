@@ -56,9 +56,11 @@ drawing.
 
 ## Animation (`graphics/animation.c`)
 
-The five SVG frames are embedded with `.incbin` (`src/graphics/assets.S`) and
-parsed once. Each overlay rasterizes them at its own size and orientation into
-a `frame_cache_t`. `anim_step()` is a pure function of the overlay's
+The artwork is embedded with `.incbin` (`src/graphics/assets.S`) and parsed
+once: five poses that fill the cat rectangle, an ear-twitch pose, and faces
+and effects drawn over a pose. Each overlay rasterizes them at its own size and
+orientation into a `frame_cache_t`; overlays are cropped to what they paint.
+`anim_step()` is a pure function of the overlay's
 `anim_state_t`, the configuration, the paws pressed since the last turn, and
 the time; it returns the next time the frame can change. Paws are mirrored per
 overlay; with `enable_hand_mapping=0` one random paw is chosen per input batch

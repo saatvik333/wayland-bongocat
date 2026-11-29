@@ -27,27 +27,27 @@ static void test_paws(void) {
   anim_state_t state;
   anim_reset(&state, &config, 1000 * MS);
   TEST_ASSERT(step(&state, &config, 0, 1000 * MS) == 0);
-  TEST_ASSERT(state.frame == BONGOCAT_FRAME_BOTH_UP);
+  TEST_ASSERT(state.pose == ART_BOTH_UP);
 
   // A press holds its paw for keypress_duration from the press time.
   anim_step_t input = {.now = 1010 * MS, .input_time = 1005 * MS};
   TEST_ASSERT(anim_step(&state, &config, PAW_LEFT, &input) == 1105 * MS);
-  TEST_ASSERT(state.frame == BONGOCAT_FRAME_LEFT_DOWN);
+  TEST_ASSERT(state.pose == ART_LEFT_DOWN);
   TEST_ASSERT(step(&state, &config, PAW_RIGHT, 1050 * MS) == 1105 * MS);
-  TEST_ASSERT(state.frame == BONGOCAT_FRAME_BOTH_DOWN);
+  TEST_ASSERT(state.pose == ART_BOTH_DOWN);
   TEST_ASSERT(step(&state, &config, 0, 1105 * MS) == 1150 * MS);
-  TEST_ASSERT(state.frame == BONGOCAT_FRAME_RIGHT_DOWN);
+  TEST_ASSERT(state.pose == ART_RIGHT_DOWN);
   TEST_ASSERT(step(&state, &config, 0, 1150 * MS) == 0);
-  TEST_ASSERT(state.frame == BONGOCAT_FRAME_BOTH_UP);
+  TEST_ASSERT(state.pose == ART_BOTH_UP);
 
   // Pausing shows the idle frame and drops held paws.
-  config.idle_frame = BONGOCAT_FRAME_BOTH_DOWN;
+  config.idle_frame = ART_BOTH_DOWN;
   step(&state, &config, PAW_LEFT, 1200 * MS);
   input = (anim_step_t){.now = 1201 * MS, .paused = true};
   TEST_ASSERT(anim_step(&state, &config, 0, &input) == 0);
-  TEST_ASSERT(state.frame == BONGOCAT_FRAME_BOTH_DOWN);
+  TEST_ASSERT(state.pose == ART_BOTH_DOWN);
   TEST_ASSERT(step(&state, &config, 0, 1202 * MS) == 0);
-  TEST_ASSERT(state.frame == BONGOCAT_FRAME_BOTH_DOWN);
+  TEST_ASSERT(state.pose == ART_BOTH_DOWN);
 }
 
 static void test_sleep(void) {
@@ -58,18 +58,18 @@ static void test_sleep(void) {
   // Idle sleep starts idle_sleep_timeout after the last input.
   TEST_ASSERT(step(&state, &config, 0, 1000 * MS) == 10000 * MS);
   TEST_ASSERT(step(&state, &config, 0, 10000 * MS) == 0);
-  TEST_ASSERT(state.frame == BONGOCAT_FRAME_SLEEPING);
+  TEST_ASSERT(state.pose == ART_SLEEPING);
   // Input wakes the cat and restarts the countdown.
   TEST_ASSERT(step(&state, &config, PAW_LEFT, 12000 * MS) == 12100 * MS);
-  TEST_ASSERT(state.frame == BONGOCAT_FRAME_LEFT_DOWN);
+  TEST_ASSERT(state.pose == ART_LEFT_DOWN);
   TEST_ASSERT(step(&state, &config, 0, 12100 * MS) == 22000 * MS);
 
   // Scheduled sleep discards input instead of replaying it afterwards.
   anim_step_t input = {.now = 13000 * MS, .sleeping = true};
   TEST_ASSERT(anim_step(&state, &config, PAW_RIGHT, &input) == 0);
-  TEST_ASSERT(state.frame == BONGOCAT_FRAME_SLEEPING);
+  TEST_ASSERT(state.pose == ART_SLEEPING);
   TEST_ASSERT(step(&state, &config, 0, 13001 * MS) == 22000 * MS);
-  TEST_ASSERT(state.frame == BONGOCAT_FRAME_BOTH_UP);
+  TEST_ASSERT(state.pose == ART_BOTH_UP);
 }
 
 static void test_test_animation(void) {
@@ -79,8 +79,7 @@ static void test_test_animation(void) {
   anim_reset(&state, &config, 0);
   TEST_ASSERT(step(&state, &config, 0, 1000 * MS) == 2000 * MS);
   TEST_ASSERT(step(&state, &config, 0, 2000 * MS) == 2200 * MS);
-  TEST_ASSERT(state.frame == BONGOCAT_FRAME_LEFT_DOWN ||
-              state.frame == BONGOCAT_FRAME_RIGHT_DOWN);
+  TEST_ASSERT(state.pose == ART_LEFT_DOWN || state.pose == ART_RIGHT_DOWN);
   TEST_ASSERT(step(&state, &config, 0, 2200 * MS) == 4000 * MS);
   // Real input postpones the next test press.
   step(&state, &config, PAW_LEFT, 3000 * MS);
@@ -125,15 +124,31 @@ static void test_schedule(void) {
 static void test_rendering(void) {
   TEST_ASSERT(animation_init() == BONGOCAT_SUCCESS);
   frame_cache_t cache = {0};
-  TEST_ASSERT(frame_cache_update(&cache, 50, 28, false, false));
-  uint8_t *first = cache.frames[0].data;
-  TEST_ASSERT(first && cache.frames[NUM_FRAMES - 1].data);
-  TEST_ASSERT(frame_cache_update(&cache, 50, 28, false, false));
-  TEST_ASSERT(cache.frames[0].data == first);  // Cached
-  TEST_ASSERT(frame_cache_update(&cache, 50, 28, true, false));
-  TEST_ASSERT(cache.mirror_x);
-  TEST_ASSERT(!frame_cache_update(&cache, 0, 28, false, false));
-  TEST_ASSERT(!cache.frames[0].data);
+  frame_key_t key = {.width = 50, .height = 28};
+  bool rebuilt;
+  TEST_ASSERT(frame_cache_update(&cache, &key, &rebuilt) && rebuilt);
+  uint8_t *first = cache.frames[ART_BOTH_UP].data;
+  TEST_ASSERT(first && cache.frames[NUM_POSES - 1].data);
+  TEST_ASSERT(frame_cache_update(&cache, &key, &rebuilt) && !rebuilt);
+  TEST_ASSERT(cache.frames[ART_BOTH_UP].data == first);  // Cached
+  key.mirror_x = true;
+  TEST_ASSERT(frame_cache_update(&cache, &key, &rebuilt) && rebuilt);
+  TEST_ASSERT(cache.key.mirror_x);
+  key.width = 0;
+  TEST_ASSERT(!frame_cache_update(&cache, &key, &rebuilt));
+  TEST_ASSERT(!cache.frames[ART_BOTH_UP].data);
+
+  // Overlays are cropped to what they paint and mirrored with the cat.
+  key = (frame_key_t){.width = 500, .height = 277};
+  TEST_ASSERT(frame_cache_update(&cache, &key, &rebuilt));
+  cached_frame_t heart = cache.frames[ART_EFFECT_HEART];
+  TEST_ASSERT(heart.data && heart.x > 250 && heart.width < 500);
+  TEST_ASSERT(cache.frames[ART_BOTH_UP].x == 0 &&
+              cache.frames[ART_BOTH_UP].width == 500);
+  key.mirror_x = true;
+  TEST_ASSERT(frame_cache_update(&cache, &key, &rebuilt));
+  TEST_ASSERT(cache.frames[ART_EFFECT_HEART].x ==
+              500 - (heart.x + heart.width));
   frame_cache_free(&cache);
   animation_cleanup();
 

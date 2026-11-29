@@ -9,19 +9,29 @@
 #include <stdint.h>
 #include <time.h>
 
+// A rasterized artwork. x, y: offset inside the cat rectangle.
 typedef struct {
-  uint8_t *data;  // Premultiplied BGRA, width * height pixels
-  int width;
-  int height;
+  uint8_t *data;  // Premultiplied BGRA, width * height pixels; NULL if empty
+  int x, y, width, height;
 } cached_frame_t;
 
-// Every frame rasterized at one size and orientation.
+// Artwork colors as 0xRRGGBB.
 typedef struct {
-  cached_frame_t frames[NUM_FRAMES];
-  int width;
-  int height;
-  bool mirror_x;
-  bool mirror_y;
+  int cat, outline, accent, impact;
+} cat_palette_t;
+
+// What a frame cache was rasterized for; width x height is the cat rectangle.
+typedef struct {
+  int width, height;
+  bool mirror_x, mirror_y;
+  cat_palette_t palette;
+} frame_key_t;
+
+// Every artwork rasterized for one key.
+typedef struct {
+  cached_frame_t frames[NUM_ART];
+  frame_key_t key;
+  unsigned skin;  // Skin the frames were rasterized from
 } frame_cache_t;
 
 // Paw and sleep timers of one overlay. Times are monotonic microseconds.
@@ -30,7 +40,9 @@ typedef struct {
   int64_t right_until;
   int64_t next_test;
   int64_t last_input;
-  int frame;
+  int pose;    // ART_* pose
+  int face;    // ART_* drawn over the pose, or ART_NONE
+  int effect;  // ART_* drawn over the face, or ART_NONE
 } anim_state_t;
 
 // Inputs shared by every overlay for one animation step.
@@ -46,8 +58,8 @@ typedef struct {
 void animation_cleanup(void);
 
 void anim_reset(anim_state_t *state, const config_t *config, int64_t now);
-// Applies paws (PAW_* bits, already mapped for this overlay) and selects
-// state->frame. Returns the next monotonic time the frame may change, or 0.
+// Applies paws (PAW_* bits, already mapped for this overlay) and selects the
+// pose, face and effect. Returns the next monotonic time they may change, or 0.
 int64_t anim_step(anim_state_t *state, const config_t *config, unsigned paws,
                   const anim_step_t *step);
 // A random paw, for enable_hand_mapping=0.
@@ -57,12 +69,17 @@ unsigned anim_random_paw(void);
 // the next wall time this can change.
 bool sleep_schedule(const config_t *config, time_t now, time_t *next_change);
 
-// Rasterizes the frames unless already cached with these parameters.
-[[nodiscard]] bool frame_cache_update(frame_cache_t *cache, int width,
-                                      int height, bool mirror_x, bool mirror_y);
+// Width of the cat rectangle per unit of height.
+float animation_aspect(void);
+
+// Rasterizes the artwork unless already cached for key and the current skin.
+// *rebuilt tells whether the frames changed.
+[[nodiscard]] bool frame_cache_update(frame_cache_t *cache,
+                                      const frame_key_t *key, bool *rebuilt);
 void frame_cache_free(frame_cache_t *cache);
 
-// Composites a frame over dest with its top-left corner at (x, y), clipped.
+// Composites a frame over dest with the cat rectangle's top-left corner at
+// (x, y), clipped.
 void blit_frame(uint8_t *dest, int dest_width, int dest_height,
                 const cached_frame_t *frame, int x, int y);
 
