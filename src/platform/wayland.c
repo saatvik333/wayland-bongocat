@@ -724,6 +724,27 @@ void wayland_emote(int emote) {
   }
 }
 
+void wayland_status(wayland_status_t *status) {
+  *status = (wayland_status_t){.emote = EMOTE_NONE};
+  int64_t now = monotonic_us();
+  for (size_t i = 0; i < MAX_OUTPUTS; i++) {
+    const overlay_t *overlay = &overlays[i];
+    if (!overlay->surface) {
+      continue;
+    }
+    status->overlays[status->num_overlays].name = outputs[i].name;
+    status->overlays[status->num_overlays].visible =
+        overlay->configured && overlay_visible(overlay);
+    status->num_overlays++;
+    status->asleep |= overlay->anim.asleep;
+    status->frenzy |= overlay->anim.frenzy;
+    if (status->emote == EMOTE_NONE && overlay->anim.emote != EMOTE_NONE &&
+        now < overlay->anim.emote_until) {
+      status->emote = overlay->anim.emote;
+    }
+  }
+}
+
 // =============================================================================
 // CONNECTION
 // =============================================================================

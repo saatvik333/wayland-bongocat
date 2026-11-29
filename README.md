@@ -158,7 +158,11 @@ bongocat [OPTIONS]
   -t, --toggle         Stop the running cat, or start one
   --hide, --show       Hide or show every overlay
   --pause, --resume    Show the idle frame and ignore input, or resume
-  --reload, --status   Reload or describe the running cat
+  --reload             Reload the configuration
+  --status             Print the running cat's state as JSON
+  --subscribe          Print the state as JSON again on every change
+  --emote NAME         Play heart, sparkle, surprise or cheer
+  --tap PAW            Tap the left, right or both paws
   --check-config       Strictly validate the configuration
   --list-devices       List input devices and their settings
   --list-monitors      List monitors, sizes and scales
@@ -170,6 +174,20 @@ bongocat [OPTIONS]
 Only one cat runs per user. Control commands talk to it over a socket in
 `$XDG_RUNTIME_DIR` that only the same user can use; hidden and paused states
 reset when it restarts.
+
+`--status` prints one JSON object, and `--subscribe` prints it again as one
+line per change until the cat stops, for status bars and stream overlays:
+
+```json
+{"pid":123,"hidden":false,"paused":false,"sleeping":false,"input":"connected",
+ "devices":2,"config":"/home/me/.config/bongocat/bongocat.conf",
+ "monitors":[{"name":"DP-1","visible":true}],"emote":null,"frenzy":false}
+```
+
+`config` is `null` on defaults; `sleeping` covers scheduled and idle sleep.
+`--emote` and `--tap` answer `ignored: paused` or `ignored: asleep` (during
+scheduled sleep) without failing, so they are safe to bind to keys or chat
+commands.
 
 ## Troubleshooting
 

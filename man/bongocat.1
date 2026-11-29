@@ -50,7 +50,49 @@ Reload the configuration of the running instance. An invalid file keeps the
 running configuration and fails.
 .TP
 .B \-\-status
-Describe the running instance.
+Print the state of the running instance as one JSON object with
+.BR pid ,
+.BR hidden ,
+.BR paused ,
+.B sleeping
+(scheduled or idle sleep),
+.BR input ,
+.BR devices ,
+.B config
+(null on defaults),
+.B monitors
+(each with
+.B name
+and
+.BR visible ),
+.B emote
+(the playing emote or null) and
+.BR frenzy .
+.TP
+.B \-\-subscribe
+Print the state like
+.BR \-\-status ,
+then again as one line per change. Exits 0 when the instance stops.
+.TP
+.BR \-\-emote " " \fINAME\fR
+Play
+.BR heart ,
+.BR sparkle ,
+.B surprise
+or
+.BR cheer .
+.TP
+.BR \-\-tap " " \fIPAW\fR
+Tap the
+.BR left ,
+.B right
+or
+.B both
+paws as drawn. While paused or in scheduled sleep,
+.B \-\-emote
+and
+.B \-\-tap
+print why they were ignored and succeed.
 .TP
 .B \-\-check\-config
 Strictly validate the configuration. A missing file is valid when no

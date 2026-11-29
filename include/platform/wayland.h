@@ -2,6 +2,7 @@
 #define WAYLAND_H
 
 #include "config/config.h"
+#include "core/bongocat.h"
 #include "platform/input.h"
 #include "utils/error.h"
 
@@ -27,6 +28,19 @@ void wayland_add_input(const input_batch_t *batch);
 void wayland_tap(unsigned paws);
 // Plays an EMOTE_* on every overlay.
 void wayland_emote(int emote);
+
+// What the overlays show, for status reports.
+typedef struct {
+  struct {
+    const char *name;  // Valid until the next event-loop turn
+    bool visible;
+  } overlays[MAX_OUTPUTS];
+  size_t num_overlays;
+  bool asleep;  // Any overlay shows the sleeping cat
+  bool frenzy;  // Any overlay is in a typing frenzy
+  int emote;    // An EMOTE_* playing, or EMOTE_NONE
+} wayland_status_t;
+void wayland_status(wayland_status_t *status);
 
 // One event-loop turn: wayland_prepare() dispatches queued events, updates and
 // renders overlays, flushes, and fills pfd. *deadline receives the next

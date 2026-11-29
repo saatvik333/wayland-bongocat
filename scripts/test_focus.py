@@ -190,8 +190,8 @@ def run_test(protocol=True, forced=False, niri=False):
                     configure("follow_active_monitor=0\n")
                     command("reload")
                     expect("TEST-1")
-                    assert "paused=yes" in command("status")
-                    assert "hidden=yes" in command("status")
+                    state = json.loads(command("status"))
+                    assert state["paused"] is True and state["hidden"] is True
                     configure()
                     command("reload")
                     expect("TEST-2")

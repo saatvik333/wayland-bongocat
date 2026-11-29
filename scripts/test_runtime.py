@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Run isolated runtime regressions against the protocol fixture."""
+import json
 import os
 from pathlib import Path
+import queue
 import signal
 import socket
 import subprocess
@@ -52,12 +54,15 @@ with tempfile.TemporaryDirectory(prefix="bongocat-integration-") as directory:
                               stderr=compositor_log)
     app = None
 
-    def command(name, success=True):
-        result = subprocess.run([binary, "--" + name], env=env,
+    def command(*args, success=True):
+        result = subprocess.run([binary, "--" + args[0], *args[1:]], env=env,
                                 capture_output=True, text=True, timeout=3)
         assert (result.returncode == 0) == success, \
-            (name, result.stdout, result.stderr)
+            (args, result.stdout, result.stderr)
         return result.stdout
+
+    def status():
+        return json.loads(command("status"))
 
     def compositor_text():
         compositor_log.flush()
@@ -94,8 +99,11 @@ with tempfile.TemporaryDirectory(prefix="bongocat-integration-") as directory:
         wait_for(lambda: (root / "wayland-test").exists())
         app = start("-w")
         helper = children(app.pid)[0]
-        assert "paused=no" in command("status")
-        assert "devices=0" in command("status")
+        state = status()
+        assert state["paused"] is False and state["devices"] == 0
+        assert state["config"] == str(config) and state["frenzy"] is False
+        assert sorted(m["name"] for m in state["monitors"]) == \
+            ["TEST-1", "TEST-2"]
         competing = subprocess.run([binary, "-c", str(config)], env=env,
                                    capture_output=True, text=True, timeout=3)
         assert competing.returncode != 0
@@ -111,9 +119,44 @@ with tempfile.TemporaryDirectory(prefix="bongocat-integration-") as directory:
             assert full_damage_after(before, "TEST-2", shown), name
             time.sleep(0.5)  # Let the fixture release both buffers
         command("pause")
-        assert "paused=yes" in command("status")
+        assert status()["paused"] is True
         command("resume")
-        assert "paused=no" in command("status")
+        assert status()["paused"] is False
+
+        # Subscribers get the state at once, then one line per change.
+        watcher = subprocess.Popen([binary, "--subscribe"], env=env,
+                                   stdout=subprocess.PIPE, text=True)
+        lines = queue.Queue()
+        threading.Thread(target=lambda: [lines.put(line) for line in
+                                         watcher.stdout],
+                         daemon=True).start()
+
+        def next_state(check):
+            deadline = time.monotonic() + 4
+            while True:
+                remaining = deadline - time.monotonic()
+                assert remaining > 0, "subscriber missed a state"
+                state = json.loads(lines.get(timeout=remaining))
+                if check(state):
+                    return state
+
+        next_state(lambda s: s["hidden"] is False)
+        command("hide")
+        next_state(lambda s: s["hidden"] is True and
+                   not any(m["visible"] for m in s["monitors"]))
+        command("show")
+        next_state(lambda s: s["hidden"] is False)
+        assert command("emote", "heart").strip() == "ok"
+        next_state(lambda s: s["emote"] == "heart")
+        next_state(lambda s: s["emote"] is None)
+        command("emote", "bogus", success=False)
+        assert command("tap", "both").strip() == "ok"
+        command("tap", "sideways", success=False)
+        command("pause")
+        assert command("emote", "cheer").strip() == "ignored: paused"
+        command("resume")
+        watcher.kill()
+        watcher.wait(timeout=3)
 
         # Invalid, missing and replaced configurations reload transactionally.
         config.write_text("fps=invalid\n")
@@ -176,6 +219,11 @@ with tempfile.TemporaryDirectory(prefix="bongocat-integration-") as directory:
         command("reload")
         assert app.poll() is None
 
+        # Subscribers end successfully when the instance stops.
+        watcher = subprocess.Popen([binary, "--subscribe"], env=env,
+                                   stdout=subprocess.PIPE, text=True)
+        assert json.loads(watcher.stdout.readline())["paused"] is False
+
         # Signals exit cleanly, keep the lock inode and reap the helper.
         inode = (root / "bongocat.pid").stat().st_ino
         for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGQUIT,
@@ -187,6 +235,7 @@ with tempfile.TemporaryDirectory(prefix="bongocat-integration-") as directory:
             assert not Path(f"/proc/{helper}").exists()
             app = start()
             helper = children(app.pid)[0]
+        assert watcher.wait(timeout=3) == 0
 
         # --toggle stops a running cat, then starts one.
         command("stop", success=False)  # Not a public option

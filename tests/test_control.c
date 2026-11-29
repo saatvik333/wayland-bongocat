@@ -5,7 +5,9 @@
 
 #include <errno.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -99,7 +101,37 @@ static void test_watcher(const char *path, const char *other) {
 
 static int handler(const char *request, char *reply, size_t size) {
   snprintf(reply, size, "%s", request);
-  return strcmp(request, "status") != 0;
+  return strcmp(request, "status") != 0 && strcmp(request, "subscribe") != 0;
+}
+
+// A subscriber stays connected and receives each new state once.
+static void test_subscriber(const char *directory) {
+  int client = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+  TEST_ASSERT(client >= 0);
+  struct sockaddr_un address = {.sun_family = AF_UNIX};
+  snprintf(address.sun_path, sizeof(address.sun_path), "%s/bongocat.sock",
+           directory);
+  TEST_ASSERT(connect(client, (struct sockaddr *)&address, sizeof(address)) ==
+              0);
+  TEST_ASSERT(send(client, "subscribe", 9, 0) == 9);
+  for (int i = 0; i < 100 && !control_has_subscribers(); i++) {
+    control_process(handler);
+    sleep_ms(5);
+  }
+  TEST_ASSERT(control_has_subscribers());
+  char frame[CONTROL_REPLY_MAX];
+  TEST_ASSERT(recv(client, frame, sizeof(frame), MSG_DONTWAIT) == 11 &&
+              memcmp(frame, "0 subscribe", 11) == 0);
+  control_publish("{\"a\":1}");
+  TEST_ASSERT(recv(client, frame, sizeof(frame), MSG_DONTWAIT) == 9 &&
+              memcmp(frame, "0 {\"a\":1}", 9) == 0);
+  control_publish("{\"a\":1}");  // Unchanged: nothing is sent
+  TEST_ASSERT(recv(client, frame, sizeof(frame), MSG_DONTWAIT) < 0 &&
+              errno == EAGAIN);
+  // Hanging up ends the subscription.
+  close(client);
+  control_process(handler);
+  TEST_ASSERT(!control_has_subscribers());
 }
 
 static void test_instance(const char *directory) {
@@ -138,6 +170,7 @@ static void test_instance(const char *directory) {
     TEST_ASSERT(WIFEXITED(status));
     TEST_ASSERT(WEXITSTATUS(status) == (strcmp(request, "status") ? 1 : 0));
   }
+  test_subscriber(directory);
   control_cleanup();
   instance_unlock();
   // The lock file keeps its inode across instances.

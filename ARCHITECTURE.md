@@ -116,6 +116,11 @@ Controls use a mode-0600 `SOCK_SEQPACKET` socket, same-UID `SO_PEERCRED`
 checks, bounded requests and a one-second client deadline. `--toggle` stops
 the running instance through the socket, never by PID.
 
+A `subscribe` request keeps its connection: up to eight subscribers get the
+JSON state after every event-loop turn that changed it. Pushes are
+nonblocking and only the newest is kept, so a stalled subscriber skips states
+instead of growing a queue; one that hangs up or writes is dropped.
+
 ## Input and privileges (`platform/input.c`)
 
 For setgid installations the renderer drops real, effective and saved group

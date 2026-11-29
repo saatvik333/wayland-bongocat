@@ -19,11 +19,17 @@ All notable changes to this project will be documented in this file.
   `idle_animation_interval` seconds (default 20).
 - **Typing frenzy** - At `frenzy_threshold` presses within a second (default
   10) the cat squints and sweats.
+- **Emotes and taps** - `bongocat --emote heart|sparkle|surprise|cheer` and
+  `bongocat --tap left|right|both` play on the running cat.
+- **Live status** - `bongocat --subscribe` prints the state as one JSON line
+  per change.
 
 ### Changed
 
 - **Held keys keep the paw down** - `keypress_duration` is now the minimum
   time a paw stays down; it stays down while a key on its side is held.
+- **JSON status** - `bongocat --status` prints a JSON object instead of the
+  `running pid=...` line; scripts parsing the old line must switch.
 
 ### Removed
 
