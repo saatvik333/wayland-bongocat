@@ -141,7 +141,9 @@ static void draw(overlay_t *overlay, bool visible) {
   int y0 = clip(clamp_int(y), height);
   int x1 = clip(clamp_int(x + cat_width), width);
   int y1 = clip(clamp_int(y + cat_height), height);
-  uint32_t background = visible ? (uint32_t)look->overlay_opacity << 24 : 0;
+  uint32_t background =
+      visible ? argb_premultiplied(look->overlay_color, look->overlay_opacity)
+              : 0;
   // Damage is relative to the buffer shown now, which may be the other one.
   bool full = content->generation != overlay->generation ||
               content->visible != visible ||
@@ -531,7 +533,9 @@ static bool render(overlay_t *overlay, unsigned paws, const anim_step_t *step,
       .height = cat_height,
       .mirror_x = overlay->look.mirror_x,
       .mirror_y = overlay->look.mirror_y,
-      .palette = {0xFFFFFF, 0x000000, 0xF0ABAB, 0xDB3636},
+      .palette = {overlay->look.cat_color, overlay->look.cat_outline_color,
+                  overlay->look.cat_accent_color,
+                  overlay->look.cat_impact_color},
   };
   bool rebuilt;
   if (!frame_cache_update(&overlay->cache, &key, &rebuilt)) {

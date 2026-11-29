@@ -83,4 +83,7 @@ void frame_cache_free(frame_cache_t *cache);
 void blit_frame(uint8_t *dest, int dest_width, int dest_height,
                 const cached_frame_t *frame, int x, int y);
 
+// A WL_SHM_FORMAT_ARGB8888 pixel of color 0xRRGGBB at alpha 0-255.
+uint32_t argb_premultiplied(int rgb, int alpha);
+
 #endif  // ANIMATION_H

@@ -124,6 +124,17 @@ By default a cat hides while the window most recently focused on its monitor
 is fullscreen, and reappears when an empty workspace gains focus there. 1 keeps
 it visible, as does
 .BR layer=overlay .
+.TP
+.BR overlay_color " (#RRGGBB, default #000000)"
+Bar color; its opacity is
+.BR overlay_opacity .
+The
+.B #
+is optional.
+.TP
+.BR cat_color ", " cat_outline_color ", " cat_accent_color ", " cat_impact_color
+Replace the artwork's white (default #ffffff), black (#000000), pink
+(#f0abab) and red (#db3636).
 .SS Monitors
 .TP
 .B monitor

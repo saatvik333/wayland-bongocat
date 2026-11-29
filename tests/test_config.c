@@ -29,6 +29,11 @@ static void test_defaults(void) {
       config.look.cat_y_offset == 10 && config.look.layer == LAYER_TOP &&
       config.look.overlay_position == POSITION_TOP &&
       config.look.cat_align == ALIGN_CENTER);
+  TEST_ASSERT(config.look.overlay_color == 0 &&
+              config.look.cat_color == 0xFFFFFF &&
+              config.look.cat_outline_color == 0 &&
+              config.look.cat_accent_color == 0xF0ABAB &&
+              config.look.cat_impact_color == 0xDB3636);
   TEST_ASSERT(config.fps == 60 && config.keypress_duration == 100 &&
               config.test_animation_duration == 200 &&
               config.enable_hand_mapping && config.follow_active_monitor &&
@@ -89,6 +94,13 @@ static void test_values(void) {
                 true, BONGOCAT_SUCCESS);
   TEST_ASSERT(!config.enable_scheduled_sleep);
   config_free(&config);
+
+  // Colors take an optional '#', which is not a comment.
+  config = load("cat_color=#FF8800 # orange\ncat_outline_color = ff8800\n",
+                true, BONGOCAT_SUCCESS);
+  TEST_ASSERT(config.look.cat_color == 0xFF8800 &&
+              config.look.cat_outline_color == 0xFF8800);
+  config_free(&config);
 }
 
 static void test_crlf(void) {
@@ -121,6 +133,9 @@ static void test_invalid_lines(void) {
       "[monitor:A]\ncat_height=999\n",
       "[monitr:A]\n",
       "[monitor:]\n",
+      "cat_color=#FF880\n",
+      "cat_color=red\n",
+      "cat_color=#GG0000\n",
   };
   for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
     config_t config = load(invalid[i], true, BONGOCAT_ERROR_CONFIG);
@@ -175,6 +190,11 @@ static void test_monitor_sections(void) {
                 false, BONGOCAT_SUCCESS);
   TEST_ASSERT(config_appearance(&config, "A").cat_height == 60);
   TEST_ASSERT(config.look.cat_height == 40 && config.fps == 60);
+  config_free(&config);
+
+  config = load("[monitor:A]\noverlay_color=#123456\n", true, BONGOCAT_SUCCESS);
+  TEST_ASSERT(config_appearance(&config, "A").overlay_color == 0x123456);
+  TEST_ASSERT(config_appearance(&config, "B").overlay_color == 0);
   config_free(&config);
 }
 

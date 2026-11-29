@@ -16,6 +16,12 @@ cat_y_offset=10
 # Flip horizontally or vertically.
 mirror_x=0
 mirror_y=0
+# Colors as #RRGGBB, replacing the artwork's white, outline black, pink paw
+# pads and hearts, and red impact lines.
+cat_color=#ffffff
+cat_outline_color=#000000
+cat_accent_color=#f0abab
+cat_impact_color=#db3636
 
 # --- Bar ----------------------------------------------------------------------
 
@@ -23,6 +29,8 @@ mirror_y=0
 overlay_height=50
 # Background opacity, 0 (transparent) to 255.
 overlay_opacity=150
+# Background color as #RRGGBB; its opacity is overlay_opacity.
+overlay_color=#000000
 # top or bottom.
 overlay_position=top
 # background, bottom, top or overlay. overlay stays above fullscreen windows.

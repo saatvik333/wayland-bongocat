@@ -20,6 +20,7 @@
 typedef enum {
   KEY_INT,
   KEY_BOOL,
+  KEY_COLOR,
   KEY_ENUM,
   KEY_TIME,
   KEY_MONITORS,
@@ -58,6 +59,11 @@ static const key_spec_t KEYS[] = {
   {"cat_align",               KEY_ENUM, LOOK(cat_align),  ALIGN_LEFT, 0, ALIGNMENTS},
   {"mirror_x",                KEY_BOOL, LOOK(mirror_x),                0, 1, NULL},
   {"mirror_y",                KEY_BOOL, LOOK(mirror_y),                0, 1, NULL},
+  {"overlay_color",           KEY_COLOR, LOOK(overlay_color),          0, 0, NULL},
+  {"cat_color",               KEY_COLOR, LOOK(cat_color),              0, 0, NULL},
+  {"cat_outline_color",       KEY_COLOR, LOOK(cat_outline_color),      0, 0, NULL},
+  {"cat_accent_color",        KEY_COLOR, LOOK(cat_accent_color),       0, 0, NULL},
+  {"cat_impact_color",        KEY_COLOR, LOOK(cat_impact_color),       0, 0, NULL},
   {"disable_fullscreen_hide", KEY_BOOL, LOOK(disable_fullscreen_hide), 0, 1, NULL},
   {"monitor",                 KEY_MONITORS, 0,                         0, 0, NULL},
   {"follow_active_monitor",   KEY_BOOL, FIELD(follow_active_monitor),  0, 1, NULL},
@@ -90,8 +96,8 @@ static_assert(offsetof(config_t, look) == 0,
               "per-monitor keys are identified by offset");
 
 static bool per_monitor(const key_spec_t *spec) {
-  return (spec->kind == KEY_INT || spec->kind == KEY_BOOL ||
-          spec->kind == KEY_ENUM) &&
+  return (spec->kind == KEY_INT || spec->kind == KEY_COLOR ||
+          spec->kind == KEY_BOOL || spec->kind == KEY_ENUM) &&
          spec->offset < sizeof(appearance_t);
 }
 
@@ -117,6 +123,9 @@ static const config_t DEFAULTS = {
     .look.layer = LAYER_TOP,
     .look.overlay_position = POSITION_TOP,
     .look.cat_align = ALIGN_CENTER,
+    .look.cat_color = 0xFFFFFF,
+    .look.cat_accent_color = 0xF0ABAB,
+    .look.cat_impact_color = 0xDB3636,
     .follow_active_monitor = 1,
     .fps = 60,
     .keypress_duration = 100,
@@ -185,10 +194,19 @@ static bool parse_time(const char *text, int *minutes) {
   return true;
 }
 
-// Parses an INT, BOOL or ENUM value. Out-of-range integers are clamped when
-// not strict. Returns false after reporting a rejected value.
+// Parses an INT, COLOR, BOOL or ENUM value. Out-of-range integers are clamped
+// when not strict. Returns false after reporting a rejected value.
 static bool parse_number(parser_t *parser, const key_spec_t *spec,
                          const char *text, int *value) {
+  if (spec->kind == KEY_COLOR) {
+    const char *hex = *text == '#' ? text + 1 : text;
+    if (strlen(hex) != 6 || strspn(hex, "0123456789abcdefABCDEF") != 6) {
+      report(parser, true, spec->name, "expected #RRGGBB");
+      return false;
+    }
+    *value = (int)strtol(hex, NULL, 16);
+    return true;
+  }
   if (spec->kind == KEY_ENUM) {
     for (int i = 0; spec->choices[i]; i++) {
       if (strcmp(text, spec->choices[i]) == 0) {
@@ -263,6 +281,7 @@ static bongocat_error_t set_global(parser_t *parser, config_t *config,
   int number;
   switch (spec->kind) {
   case KEY_INT:
+  case KEY_COLOR:
   case KEY_BOOL:
   case KEY_ENUM:
     if (parse_number(parser, spec, value, &number)) {
@@ -399,13 +418,15 @@ static bongocat_error_t parse_file(parser_t *parser, config_t *config,
     }
     *equals = '\0';
     char *key = trim(line);
-    char *value = equals + 1;
-    strip_comment(value);
-    value = trim(value);
+    char *value = trim(equals + 1);
     if (section == SECTION_INVALID) {
       continue;
     }
     const key_spec_t *spec = find_key(key);
+    // A color's leading '#' is part of the value, not a comment.
+    strip_comment(spec && spec->kind == KEY_COLOR && *value == '#' ? value + 1
+                                                                   : value);
+    value = trim(value);
     if (!spec) {
       report(parser, true, key, "unknown setting");
     } else if (section == SECTION_MONITOR) {

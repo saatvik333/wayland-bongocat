@@ -222,6 +222,33 @@ static int clamp_float(float value, int limit) {
   return value < (float)limit ? (int)value : limit;
 }
 
+static unsigned int nsvg_color(int rgb) {
+  // NSVG_RGB does not parenthesize its arguments.
+  unsigned int r = ((unsigned int)rgb >> 16) & 0xFFU;
+  unsigned int g = ((unsigned int)rgb >> 8) & 0xFFU;
+  unsigned int b = (unsigned int)rgb & 0xFFU;
+  return NSVG_RGB(r, g, b);
+}
+
+// Maps the artwork's four palette colors to key's, keeping alpha.
+static unsigned int recolor(unsigned int original,
+                            const cat_palette_t *palette) {
+  unsigned int rgb = original & 0xFFFFFFU;
+  int target;
+  if (rgb == NSVG_RGB(255, 255, 255)) {
+    target = palette->cat;
+  } else if (rgb == NSVG_RGB(0, 0, 0)) {
+    target = palette->outline;
+  } else if (rgb == NSVG_RGB(240, 171, 171)) {
+    target = palette->accent;
+  } else if (rgb == NSVG_RGB(219, 54, 54)) {
+    target = palette->impact;
+  } else {
+    return original;
+  }
+  return (original & 0xFF000000U) | nsvg_color(target);
+}
+
 // Rasterizes one artwork for key: poses fill the cat rectangle, overlays are
 // cropped to what they paint. An empty overlay leaves out->data NULL. Returns
 // false when out of memory.
@@ -253,6 +280,16 @@ static bool rasterize(const art_t *item, bool cropped, const frame_key_t *key,
   uint8_t *rgba = calloc(1, size);
   if (!rgba) {
     return false;
+  }
+  size_t shape_index = 0;
+  for (NSVGshape *shape = svg->shapes; shape;
+       shape = shape->next, shape_index++) {
+    if (shape->fill.type == NSVG_PAINT_COLOR) {
+      shape->fill.color = recolor(item->fill[shape_index], &key->palette);
+    }
+    if (shape->stroke.type == NSVG_PAINT_COLOR) {
+      shape->stroke.color = recolor(item->stroke[shape_index], &key->palette);
+    }
   }
   nsvgRasterize(rasterizer, svg, (float)-x0, (float)-y0, scale, rgba, width,
                 height, width * 4);
@@ -324,6 +361,14 @@ bool frame_cache_update(frame_cache_t *cache, const frame_key_t *key,
   cache->skin = skin_id;
   bongocat_log_debug("Cached the artwork at %dx%d", key->width, key->height);
   return true;
+}
+
+uint32_t argb_premultiplied(int rgb, int alpha) {
+  uint32_t a = (uint32_t)alpha;
+  uint32_t r = (((uint32_t)rgb >> 16) & 0xFFU) * a / 255U;
+  uint32_t g = (((uint32_t)rgb >> 8) & 0xFFU) * a / 255U;
+  uint32_t b = ((uint32_t)rgb & 0xFFU) * a / 255U;
+  return (a << 24) | (r << 16) | (g << 8) | b;
 }
 
 void blit_frame(uint8_t *dest, int dest_width, int dest_height,

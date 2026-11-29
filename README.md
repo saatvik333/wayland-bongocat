@@ -74,6 +74,11 @@ cat_y_offset=0
 | `layer`                   | background/bottom/top/overlay | top       | Layer-shell layer                             |
 | `mirror_x`, `mirror_y`    | 0/1                           | 0         | Flip the cat horizontally or vertically       |
 | `disable_fullscreen_hide` | 0/1                           | 0         | Stay visible over fullscreen windows          |
+| `overlay_color`           | `#RRGGBB`                     | `#000000` | Bar color; its opacity is `overlay_opacity`   |
+| `cat_color`               | `#RRGGBB`                     | `#ffffff` | Replaces the cat's white                      |
+| `cat_outline_color`       | `#RRGGBB`                     | `#000000` | Replaces the outline black                    |
+| `cat_accent_color`        | `#RRGGBB`                     | `#f0abab` | Replaces the pink of paw pads and hearts      |
+| `cat_impact_color`        | `#RRGGBB`                     | `#db3636` | Replaces the red of impact lines              |
 | `monitor`                 | comma-separated names         | automatic | Monitors to show the cat on                   |
 | `follow_active_monitor`   | 0/1                           | 1         | In automatic mode, follow the focused monitor |
 | `keyboard_device`         | path in `/dev/input/`         | all       | Device to read; repeatable                    |
@@ -100,7 +105,7 @@ a cat on each named monitor, waiting for disconnected ones. Find names with
 `bongocat --list-monitors`.
 
 `[monitor:NAME]` sections override the appearance settings, from `cat_height`
-to `disable_fullscreen_hide` in the table, for one monitor. `[global]` returns
+to `cat_impact_color` in the table, for one monitor. `[global]` returns
 to global settings:
 
 ```ini

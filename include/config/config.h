@@ -36,6 +36,11 @@ typedef struct {
   int mirror_x;          // Reflect across the vertical axis
   int mirror_y;          // Reflect across the horizontal axis
   int disable_fullscreen_hide;
+  int overlay_color;      // 0xRRGGBB; alpha is overlay_opacity
+  int cat_color;          // Replaces the artwork's white
+  int cat_outline_color;  // Replaces black
+  int cat_accent_color;   // Replaces pink
+  int cat_impact_color;   // Replaces red
 } appearance_t;
 
 typedef struct {
