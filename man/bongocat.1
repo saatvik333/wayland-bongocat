@@ -58,7 +58,7 @@ Strictly validate the configuration. A missing file is valid when no
 was given.
 .TP
 .B \-\-list\-devices
-List input devices, mark keyboards, and print matching
+List input devices, mark keyboards, mice and gamepads, and print matching
 .B keyboard_name
 and
 .B keyboard_device
@@ -148,7 +148,11 @@ wlr-foreign-toplevel-management. Under niri
 the focused monitor comes from niri's event stream and includes empty
 workspaces. Without focus information the cat stays where it is. 0 uses the
 first monitor.
-.SS Keyboards
+.SS Input devices
+.TP
+.BR input_sources " (keyboard, mouse, gamepad; default keyboard)"
+Comma-separated kinds of devices whose keys and buttons play the paws.
+Buttons of other kinds are ignored, even on selected devices.
 .TP
 .B keyboard_device
 Device path inside
@@ -160,18 +164,21 @@ link. Repeatable.
 .B keyboard_name
 Read devices whose name contains this text. Repeatable.
 .PP
-Without either, every keyboard is read.
+Without either, every device of an enabled kind is read.
 .SS Animation and sleep
 .TP
 .BR fps " (1\(en120, default 60)"
 Maximum frame changes per second.
 .TP
 .BR keypress_duration " (10\(en5000 ms, default 100)"
-How long a paw stays down.
+Minimum time a paw stays down after a press; it stays down while a key or
+button on its side is held.
 .TP
 .BR enable_hand_mapping " (0, 1; default 1)"
-Keys on the left half of the keyboard play the left paw; 0 picks a random
-paw.
+Keys on the left half of the keyboard, the left, side and back mouse buttons,
+and the gamepad's d-pad, left shoulder, select and left stick play the left
+paw; the middle mouse button and the gamepad's mode button play both. 0
+picks a random paw per press and ignores holds.
 .TP
 .BR idle_frame " (0\(en4, default 0)"
 Frame shown while idle.

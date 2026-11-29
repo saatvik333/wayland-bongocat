@@ -555,6 +555,11 @@ int64_t anim_step(anim_state_t *state, const config_t *config, unsigned paws,
     state->last_input = pressed;
     state->next_test = pressed + seconds_us(config->test_animation_interval);
   }
+  // A held key keeps the cat awake; scheduled sleep ignores it.
+  unsigned held = step->sleeping ? 0 : step->held;
+  if (held) {
+    state->last_input = now;
+  }
   int64_t sleep_at =
       config->idle_sleep_timeout
           ? state->last_input + seconds_us(config->idle_sleep_timeout)
@@ -568,8 +573,10 @@ int64_t anim_step(anim_state_t *state, const config_t *config, unsigned paws,
           now + ((int64_t)config->test_animation_duration * 1000));
     state->next_test = now + seconds_us(config->test_animation_interval);
   }
+  // A paw stays down while held, and at least keypress_duration per press.
   state->pose = frame_from_paw_state(
-      now < state->left_until, now < state->right_until, config->idle_frame);
+      now < state->left_until || (held & PAW_LEFT),
+      now < state->right_until || (held & PAW_RIGHT), config->idle_frame);
   int64_t deadline = 0;
   earliest(&deadline, state->left_until, now);
   earliest(&deadline, state->right_until, now);

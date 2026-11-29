@@ -12,6 +12,14 @@ All notable changes to this project will be documented in this file.
 - **Skins** - `skin_dir` loads replacement SVG artwork. The five poses are
   required, other artwork is optional; `--check-config` validates it and
   `--reload` re-reads it.
+- **Mouse and gamepad paws** - `input_sources=keyboard,mouse,gamepad` lets
+  mouse buttons and gamepads play the paws; `--list-devices` marks keyboards,
+  mice and gamepads.
+
+### Changed
+
+- **Held keys keep the paw down** - `keypress_duration` is now the minimum
+  time a paw stays down; it stays down while a key on its side is held.
 
 ## [2.1.1] - 2026-10-26
 

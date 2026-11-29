@@ -143,7 +143,8 @@ static int reload(void) {
       !same_strings(next.keyboard_devices, next.num_keyboard_devices,
                     config.keyboard_devices, config.num_keyboard_devices) ||
       !same_strings(next.keyboard_names, next.num_keyboard_names,
-                    config.keyboard_names, config.num_keyboard_names);
+                    config.keyboard_names, config.num_keyboard_names) ||
+      next.input_sources != config.input_sources;
   config_t old = config;
   config = next;
   wayland_update_config(&config);
@@ -151,6 +152,7 @@ static int reload(void) {
   if (input_changed) {
     input_stop();
     start_input();
+    wayland_add_input(&(input_batch_t){0});  // Releases held paws
   }
   config_free(&old);
   bongocat_log_info("Configuration reloaded");
@@ -266,9 +268,9 @@ static bongocat_error_t run(void) {
       drain(signal_fd);
     }
     if (fds[POLL_INPUT].revents) {
-      int64_t time = 0;
-      unsigned paws = input_read(&time);
-      wayland_add_paws(paws, time);
+      input_batch_t batch = {0};
+      input_read(&batch);
+      wayland_add_input(&batch);
     }
     if ((fds[POLL_WATCHER].revents || due(config_watcher_deadline(&watcher))) &&
         config_watcher_process(&watcher)) {
@@ -387,7 +389,7 @@ static void help(const char *program) {
          "  --pause, --resume    Display idle frame or resume input animation\n"
          "  --reload, --status   Reload config or query running application\n"
          "  --check-config       Strictly validate the configuration\n"
-         "  --list-devices       List input devices and keyboard settings\n"
+         "  --list-devices       List input devices and their settings\n"
          "  --list-monitors      List Wayland outputs, sizes and scales\n"
          "  --doctor             Check config, devices and protocols\n"
          "  -h, --help           Show help\n"

@@ -62,6 +62,7 @@ typedef struct {
   int num_keyboard_devices;
   char **keyboard_names;
   int num_keyboard_names;
+  int input_sources;  // SOURCE_* bits of devices that play the paws
 
   int fps;
   int keypress_duration;        // ms

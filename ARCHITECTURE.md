@@ -5,8 +5,8 @@ Two processes, each single-threaded:
 - The **renderer** owns the Wayland connection and draws one overlay per
   selected monitor.
 - The **input helper** (`bongocat --input-helper`, spawned through
-  `/proc/self/exe`) reads keyboards and sends the renderer only paw bits,
-  timestamps and device counts.
+  `/proc/self/exe`) reads keyboards, mice and gamepads and sends the renderer
+  only pressed and held paw bits, press counts, timestamps and device counts.
 
 Runtime dependencies are `libwayland-client`, libc and Linux evdev.
 
@@ -121,12 +121,15 @@ that. The helper regains the group only while opening devices.
 
 The helper authenticates its inherited socket, closes inherited descriptors,
 and exits when the renderer's socket hangs up. Without selectors it opens
-every device with keyboard keys (`EVIOCGBIT`); explicit paths match by device
-number, so `by-id` and `by-path` links work and duplicates are skipped. An
-inotify watch on `/dev/input` rescans 100 ms after devices appear or change
-permissions, so hotplug needs no timer. Devices that hang up or fail are
-closed. Only key-press events are turned into paw bits; keycodes never leave
-the helper.
+every device of an enabled `input_sources` kind (`EVIOCGBIT`: keyboard keys,
+`BTN_LEFT`, `BTN_SOUTH`); explicit paths match by device number, so `by-id`
+and `by-path` links work and duplicates are skipped. An inotify watch on
+`/dev/input` rescans 100 ms after devices appear or change permissions, so
+hotplug needs no timer. Devices that hang up or fail are closed. Each device
+tracks which counted codes are down, so held paws survive autorepeat; after
+`SYN_DROPPED` it re-reads the state with `EVIOCGKEY`. A message is sent when
+paws are pressed or the held paws change, and resent once a full socket
+drains, so a release is never lost. Keycodes never leave the helper.
 
 When the helper exits, the renderer sees end-of-file, reaps it and restarts it
 after at most five seconds.

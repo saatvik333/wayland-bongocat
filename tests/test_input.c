@@ -27,6 +27,9 @@ int __wrap_ioctl(int fd, unsigned long request, ...) {
     for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
       bits[keys[i] / BITS_PER_LONG] |= 1UL << (keys[i] % BITS_PER_LONG);
     }
+  } else {
+    unsigned long *bits = buffer;
+    bits[BTN_LEFT / BITS_PER_LONG] |= 1UL << (BTN_LEFT % BITS_PER_LONG);
   }
   return 0;
 }
@@ -43,23 +46,26 @@ int __wrap_stat(const char *path, struct stat *st) {
 static void test_selection(void) {
   dev_t keyboard = makedev(13, 67);
   dev_t mouse = makedev(13, 68);
-  // Without selectors every keyboard is used.
-  TEST_ASSERT(device_selected(1, keyboard, NULL, 0, NULL, 0));
-  TEST_ASSERT(!device_selected(2, mouse, NULL, 0, NULL, 0));
-  TEST_ASSERT(!device_selected(-1, keyboard, NULL, 0, NULL, 0));
+  const unsigned keys = SOURCE_KEYBOARD;
+  // Without selectors every device of an enabled source is used.
+  TEST_ASSERT(device_selected(1, keyboard, NULL, 0, NULL, 0, keys));
+  TEST_ASSERT(!device_selected(2, mouse, NULL, 0, NULL, 0, keys));
+  TEST_ASSERT(device_selected(2, mouse, NULL, 0, NULL, 0,
+                              SOURCE_KEYBOARD | SOURCE_MOUSE));
+  TEST_ASSERT(!device_selected(-1, keyboard, NULL, 0, NULL, 0, keys));
   // Paths match by device number, so links select their device only.
   char *paths[] = {"/dev/input/by-id/keyboard"};
-  TEST_ASSERT(device_selected(1, keyboard, paths, 1, NULL, 0));
-  TEST_ASSERT(!device_selected(2, mouse, paths, 1, NULL, 0));
+  TEST_ASSERT(device_selected(1, keyboard, paths, 1, NULL, 0, keys));
+  TEST_ASSERT(!device_selected(2, mouse, paths, 1, NULL, 0, keys));
   paths[0] = "/dev/input/missing";
-  TEST_ASSERT(!device_selected(1, keyboard, paths, 1, NULL, 0));
-  // Names match substrings and also select non-keyboards.
+  TEST_ASSERT(!device_selected(1, keyboard, paths, 1, NULL, 0, keys));
+  // Names match substrings and also select other kinds of devices.
   char *names[] = {"Missing"};
-  TEST_ASSERT(!device_selected(1, keyboard, NULL, 0, names, 1));
+  TEST_ASSERT(!device_selected(1, keyboard, NULL, 0, names, 1, keys));
   names[0] = "Keyboard";
-  TEST_ASSERT(device_selected(1, keyboard, paths, 1, names, 1));
+  TEST_ASSERT(device_selected(1, keyboard, paths, 1, names, 1, keys));
   names[0] = "Mouse";
-  TEST_ASSERT(device_selected(2, mouse, NULL, 0, names, 1));
+  TEST_ASSERT(device_selected(2, mouse, NULL, 0, names, 1, keys));
 
   unsigned number;
   TEST_ASSERT(event_node("event12", &number) && number == 12);
@@ -69,7 +75,7 @@ static void test_selection(void) {
 }
 
 static helper_t empty_helper(int socket) {
-  helper_t helper = {.socket = socket};
+  helper_t helper = {.socket = socket, .sources = SOURCE_KEYBOARD};
   for (size_t i = 0; i < MAX_DEVICES; i++) {
     helper.devices[i].fd = -1;
   }
@@ -107,6 +113,25 @@ static void test_disconnect(short event) {
   close(healthy[1]);
 }
 
+// Writes events to a device pipe and lets the helper read them.
+static void feed(helper_t *helper, int pipe_in,
+                 const struct input_event *events, size_t count) {
+  TEST_ASSERT(write(pipe_in, events, count * sizeof(*events)) ==
+              (ssize_t)(count * sizeof(*events)));
+  struct pollfd pfds[MAX_DEVICES];
+  int slots[MAX_DEVICES];
+  nfds_t devices = device_pollfds(helper, pfds, slots);
+  TEST_ASSERT(poll(pfds, devices, -1) == 1);
+  TEST_ASSERT(read_devices(helper, pfds, slots, devices));
+}
+
+static input_message_t receive(int socket) {
+  input_message_t message;
+  TEST_ASSERT(recv(socket, &message, sizeof(message), MSG_DONTWAIT) ==
+              sizeof(message));
+  return message;
+}
+
 static void test_messages(void) {
   int sockets[2];
   int keyboard[2];
@@ -114,33 +139,65 @@ static void test_messages(void) {
   TEST_ASSERT(pipe(keyboard) == 0);
   helper_t helper = empty_helper(sockets[0]);
   helper.devices[3].fd = keyboard[0];
-  struct input_event events[] = {
+  const struct input_event press[] = {
       {.type = EV_KEY, .code = KEY_A, .value = 1},
       {.type = EV_KEY, .code = KEY_L, .value = 2}, // Repeat: ignored
-      {.type = EV_KEY, .code = KEY_L, .value = 0}, // Release: ignored
+      {.type = EV_KEY, .code = KEY_L, .value = 0}, // Release of no press
   };
-  TEST_ASSERT(write(keyboard[1], events, sizeof(events)) == sizeof(events));
-  struct pollfd pfds[MAX_DEVICES];
-  int slots[MAX_DEVICES];
-  nfds_t count = device_pollfds(&helper, pfds, slots);
-  TEST_ASSERT(poll(pfds, count, -1) == 1);
-  TEST_ASSERT(read_devices(&helper, pfds, slots, count));
-  input_message_t message;
-  TEST_ASSERT(recv(sockets[1], &message, sizeof(message), MSG_DONTWAIT) ==
-              sizeof(message));
-  TEST_ASSERT(message.paws == PAW_LEFT && message.devices == 1 &&
+  feed(&helper, keyboard[1], press, 3);
+  input_message_t message = receive(sockets[1]);
+  TEST_ASSERT(message.paws == PAW_LEFT && message.presses == 1 &&
+              message.held == PAW_LEFT && message.devices == 1 &&
               message.time > 0);
 
-  // The renderer side reads paws and treats end-of-file as helper exit.
+  // Releasing the key reports the paw as no longer held.
+  const struct input_event release = {.type = EV_KEY, .code = KEY_A};
+  feed(&helper, keyboard[1], &release, 1);
+  message = receive(sockets[1]);
+  TEST_ASSERT(message.paws == 0 && message.held == 0);
+
+  // Buttons of disabled sources are ignored entirely.
+  const struct input_event click = {
+      .type = EV_KEY, .code = BTN_LEFT, .value = 1};
+  feed(&helper, keyboard[1], &click, 1);
+  input_message_t ignored;
+  TEST_ASSERT(recv(sockets[1], &ignored, sizeof(ignored), MSG_DONTWAIT) < 0 &&
+              errno == EAGAIN);
+
+  // After dropped events the key state is re-read; a pipe reports none.
+  feed(&helper, keyboard[1], press, 1);
+  TEST_ASSERT(receive(sockets[1]).held == PAW_LEFT);
+  const struct input_event dropped[] = {
+      {.type = EV_SYN, .code = SYN_DROPPED},
+      {.type = EV_KEY, .code = KEY_L, .value = 1}, // Discarded
+      {.type = EV_SYN, .code = SYN_REPORT},
+  };
+  feed(&helper, keyboard[1], dropped, 3);
+  message = receive(sockets[1]);
+  TEST_ASSERT(message.paws == 0 && message.held == 0);
+
+  // The renderer side accumulates batches and rejects invalid bits.
   helper_fd = sockets[1];
   helper_pid = -1;
-  TEST_ASSERT(send_message(sockets[0], PAW_RIGHT, 1) == 1);
-  TEST_ASSERT(send_message(sockets[0], 4, 1) == 1);  // Invalid bits
-  int64_t time = 0;
-  TEST_ASSERT(input_read(&time) == PAW_RIGHT && time > 0);
+  TEST_ASSERT(send_message(sockets[0], (input_message_t){.paws = PAW_RIGHT,
+                                                         .held = PAW_RIGHT,
+                                                         .presses = 2,
+                                                         .devices = 1}) == 1);
+  TEST_ASSERT(send_message(sockets[0], (input_message_t){.paws = PAW_LEFT,
+                                                         .presses = 3,
+                                                         .devices = 1}) == 1);
+  TEST_ASSERT(send_message(sockets[0], (input_message_t){.paws = 4,
+                                                         .held = PAW_LEFT,
+                                                         .devices = 1}) == 1);
+  input_batch_t batch = {0};
+  input_read(&batch);
+  TEST_ASSERT(batch.pressed == PAW_BOTH && batch.presses == 5 &&
+              batch.held == 0 && batch.time > 0);
   TEST_ASSERT(input_device_count() == 1);
   close(sockets[0]);
-  TEST_ASSERT(input_read(&time) == 0);
+  batch = (input_batch_t){0};
+  input_read(&batch);
+  TEST_ASSERT(batch.pressed == 0 && batch.held == 0);
   TEST_ASSERT(input_fd() == -1 && !input_running());
   close(keyboard[0]);
   close(keyboard[1]);

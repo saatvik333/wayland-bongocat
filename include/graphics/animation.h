@@ -49,6 +49,8 @@ typedef struct {
 typedef struct {
   int64_t now;
   int64_t input_time;  // When the newest paws were pressed; 0 if unknown
+  unsigned held;       // PAW_* held down, mapped for the overlay
+  unsigned presses;    // Presses since the last step
   bool paused;         // Show the idle frame and ignore input
   bool sleeping;       // Scheduled sleep is active
 } anim_step_t;

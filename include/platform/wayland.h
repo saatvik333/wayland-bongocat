@@ -2,6 +2,7 @@
 #define WAYLAND_H
 
 #include "config/config.h"
+#include "platform/input.h"
 #include "utils/error.h"
 
 #include <stdbool.h>
@@ -19,8 +20,9 @@ void wayland_set_hidden(bool value);
 void wayland_set_paused(bool value);
 // Scheduled sleep shows the sleeping frame.
 void wayland_set_sleeping(bool value);
-// Queues PAW_* bits pressed at monotonic time (microseconds; 0 if unknown).
-void wayland_add_paws(unsigned paws, int64_t time);
+// Queues input from input_read(). Presses are ignored while paused; the held
+// paws always replace the previous ones.
+void wayland_add_input(const input_batch_t *batch);
 
 // One event-loop turn: wayland_prepare() dispatches queued events, updates and
 // renders overlays, flushes, and fills pfd. *deadline receives the next

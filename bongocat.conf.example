@@ -46,10 +46,12 @@ follow_active_monitor=1
 # Comma-separated monitors to show a cat on. See `bongocat --list-monitors`.
 # monitor=eDP-1,HDMI-A-1
 
-# --- Keyboards ----------------------------------------------------------------
+# --- Input devices ------------------------------------------------------------
 
-# Every keyboard is read unless devices are selected below. Both settings can
-# be repeated. `bongocat --list-devices` prints lines to paste.
+# Kinds of devices that play the paws: keyboard, mouse, gamepad.
+input_sources=keyboard
+# Every device of those kinds is read unless devices are selected below. Both
+# settings can be repeated. `bongocat --list-devices` prints lines to paste.
 # keyboard_device=/dev/input/by-id/usb-Vendor_Keyboard-event-kbd
 # keyboard_name=AT Translated Set 2 keyboard
 
@@ -57,10 +59,11 @@ follow_active_monitor=1
 
 # Maximum frame changes per second, 1-120.
 fps=60
-# Milliseconds a paw stays down after a key press, 10-5000.
+# Minimum milliseconds a paw stays down after a press, 10-5000. A held key or
+# button keeps it down.
 keypress_duration=100
-# 1: keys on the left half of the keyboard play the left paw.
-# 0: each key press plays a random paw.
+# 1: the left keyboard half, left mouse buttons and the gamepad's left side
+# play the left paw. 0: each press plays a random paw.
 enable_hand_mapping=1
 # Frame shown while idle: 0 both paws up, 1 left down, 2 right down,
 # 3 both down, 4 sleeping.

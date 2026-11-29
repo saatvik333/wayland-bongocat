@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "config/config.h"
+#include "core/bongocat.h"
 #include "test_helpers.h"
 
 #include <stdlib.h>
@@ -37,7 +38,8 @@ static void test_defaults(void) {
   TEST_ASSERT(config.fps == 60 && config.keypress_duration == 100 &&
               config.test_animation_duration == 200 &&
               config.enable_hand_mapping && config.follow_active_monitor &&
-              !config.num_monitors && !config.enable_debug);
+              !config.num_monitors && !config.enable_debug &&
+              config.input_sources == SOURCE_KEYBOARD);
   config_free(&config);
 
   // A missing explicit file is fatal only when strict.
@@ -101,6 +103,10 @@ static void test_values(void) {
   TEST_ASSERT(config.look.cat_color == 0xFF8800 &&
               config.look.cat_outline_color == 0xFF8800);
   config_free(&config);
+
+  config = load("input_sources=keyboard, mouse\n", true, BONGOCAT_SUCCESS);
+  TEST_ASSERT(config.input_sources == (SOURCE_KEYBOARD | SOURCE_MOUSE));
+  config_free(&config);
 }
 
 static void test_crlf(void) {
@@ -138,6 +144,9 @@ static void test_invalid_lines(void) {
       "cat_color=#GG0000\n",
       "skin_dir=relative\n",
       "[monitor:A]\nskin_dir=/skins\n",
+      "input_sources=\n",
+      "input_sources=pen\n",
+      "input_sources=keyboard,pen\n",
   };
   for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
     config_t config = load(invalid[i], true, BONGOCAT_ERROR_CONFIG);

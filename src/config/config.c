@@ -27,6 +27,7 @@ typedef enum {
   KEY_DEVICE,
   KEY_NAME,
   KEY_PATH,
+  KEY_SOURCES,
   KEY_OBSOLETE,
 } key_kind_t;
 
@@ -70,6 +71,7 @@ static const key_spec_t KEYS[] = {
   {"follow_active_monitor",   KEY_BOOL, FIELD(follow_active_monitor),  0, 1, NULL},
   {"keyboard_device",         KEY_DEVICE, 0,                           0, 0, NULL},
   {"keyboard_name",           KEY_NAME, 0,                             0, 0, NULL},
+  {"input_sources",           KEY_SOURCES, FIELD(input_sources),       0, 0, NULL},
   {"fps",                     KEY_INT,  FIELD(fps),                    1, 120, NULL},
   {"keypress_duration",       KEY_INT,  FIELD(keypress_duration),   10, 5000, NULL},
   {"idle_frame",              KEY_INT,  FIELD(idle_frame),  0, NUM_POSES - 1, NULL},
@@ -133,6 +135,7 @@ static const config_t DEFAULTS = {
     .keypress_duration = 100,
     .test_animation_duration = 200,
     .enable_hand_mapping = 1,
+    .input_sources = SOURCE_KEYBOARD,
 };
 
 // =============================================================================
@@ -278,6 +281,35 @@ static bongocat_error_t parse_monitors(config_t *config, char *value) {
   return BONGOCAT_SUCCESS;
 }
 
+// Comma-separated keyboard, mouse and gamepad as SOURCE_* bits.
+static void parse_sources(parser_t *parser, const key_spec_t *spec, char *value,
+                          int *sources) {
+  static const char *const NAMES[] = {"keyboard", "mouse", "gamepad"};
+  static_assert(SOURCE_KEYBOARD == 1 && SOURCE_MOUSE == 2 &&
+                    SOURCE_GAMEPAD == 4,
+                "source bits follow NAMES");
+  int parsed = 0;
+  char *saveptr = NULL;
+  for (char *token = strtok_r(value, ",", &saveptr); token;
+       token = strtok_r(NULL, ",", &saveptr)) {
+    char *name = trim(token);
+    size_t i = 0;
+    while (i < 3 && strcmp(name, NAMES[i]) != 0) {
+      i++;
+    }
+    if (i == 3) {
+      parsed = 0;
+      break;
+    }
+    parsed |= 1 << i;
+  }
+  if (!parsed) {
+    report(parser, true, spec->name, "expected keyboard, mouse or gamepad");
+    return;
+  }
+  *sources = parsed;
+}
+
 // Absolute or ~/ path; empty clears it. The last occurrence wins.
 static bongocat_error_t parse_path(parser_t *parser, const key_spec_t *spec,
                                    char **field, const char *value) {
@@ -347,6 +379,9 @@ static bongocat_error_t set_global(parser_t *parser, config_t *config,
   case KEY_PATH:
     return parse_path(parser, spec, (char **)((char *)config + spec->offset),
                       value);
+  case KEY_SOURCES:
+    parse_sources(parser, spec, value, (int *)((char *)config + spec->offset));
+    return BONGOCAT_SUCCESS;
   case KEY_OBSOLETE:
     report(parser, false, spec->name, "obsolete setting is ignored");
     return BONGOCAT_SUCCESS;

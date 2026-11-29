@@ -11,9 +11,17 @@
 // RENDERER SIDE
 // =============================================================================
 //
-// Keyboards are read by a helper process (`bongocat --input-helper`) that
-// reports only paw bits, timestamps and device counts over a socket. The
-// socket reaches end-of-file when the helper exits.
+// Devices are read by a helper process (`bongocat --input-helper`) that
+// reports only paw bits, press counts, timestamps and device counts over a
+// socket. The socket reaches end-of-file when the helper exits.
+
+// Input since the last input_read(); PAW_* bits.
+typedef struct {
+  unsigned pressed;  // Paws pressed
+  unsigned held;     // Paws with a key or button down now
+  unsigned presses;  // Number of presses
+  int64_t time;      // Monotonic microseconds of the newest press
+} input_batch_t;
 
 [[nodiscard]] bongocat_error_t input_start(const config_t *config);
 // Kills and reaps the helper.
@@ -21,13 +29,12 @@ void input_stop(void);
 bool input_running(void);
 // Socket to poll for helper messages; -1 while no helper runs.
 int input_fd(void);
-// Drains helper messages and returns the PAW_* bits pressed since the last
-// call. *time receives the newest press time (monotonic microseconds) when
-// any paw was pressed. Reaps the helper when it has exited.
-unsigned input_read(int64_t *time);
+// Drains helper messages into batch, adding to what it holds, and sets the
+// held paws. Reaps the helper when it has exited.
+void input_read(input_batch_t *batch);
 uint32_t input_device_count(void);
 
-// Prints every evdev device and suggested settings for keyboards.
+// Prints every evdev device, its kinds and suggested settings.
 int input_list_devices(void);
 
 // Entry point of the helper process.

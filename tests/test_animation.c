@@ -52,6 +52,21 @@ static void test_paws(void) {
   TEST_ASSERT(state.pose == ART_BOTH_DOWN);
 }
 
+static void test_holds(void) {
+  config_t config = base_config();
+  anim_state_t state;
+  anim_reset(&state, &config, 0);
+  // A held paw stays down past keypress_duration without a deadline.
+  anim_step_t input = {.now = 1000 * MS, .held = PAW_LEFT};
+  TEST_ASSERT(anim_step(&state, &config, PAW_LEFT, &input) == 1100 * MS);
+  TEST_ASSERT(state.pose == ART_LEFT_DOWN);
+  input.now = 1200 * MS;
+  TEST_ASSERT(anim_step(&state, &config, 0, &input) == 0);
+  TEST_ASSERT(state.pose == ART_LEFT_DOWN);
+  TEST_ASSERT(step(&state, &config, 0, 1300 * MS) == 0);
+  TEST_ASSERT(state.pose == ART_BOTH_UP);
+}
+
 static void test_sleep(void) {
   config_t config = base_config();
   config.idle_sleep_timeout = 10;
@@ -247,6 +262,7 @@ int main(void) {
   setenv("TZ", "UTC", 1);
   tzset();
   test_paws();
+  test_holds();
   test_sleep();
   test_test_animation();
   test_schedule();

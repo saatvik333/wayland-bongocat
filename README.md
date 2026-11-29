@@ -40,9 +40,11 @@ Run it:
 bongocat --watch-config
 ```
 
-Every keyboard is used by default. `bongocat --list-devices` shows each input
-device, marks keyboards, and prints `keyboard_name=` and `keyboard_device=`
-lines you can paste into the configuration to pick specific ones.
+Every keyboard is used by default; `input_sources=keyboard,mouse,gamepad` adds
+mouse buttons and gamepads. `bongocat --list-devices` shows each input device,
+marks keyboards, mice and gamepads, and prints `keyboard_name=` and
+`keyboard_device=` lines you can paste into the configuration to pick specific
+ones.
 `bongocat --doctor` checks the configuration, device access and compositor
 support at once.
 
@@ -83,9 +85,10 @@ cat_y_offset=0
 | `follow_active_monitor`   | 0/1                           | 1         | In automatic mode, follow the focused monitor |
 | `keyboard_device`         | path in `/dev/input/`         | all       | Device to read; repeatable                    |
 | `keyboard_name`           | text                          | all       | Read devices whose name contains it; repeatable |
+| `input_sources`           | keyboard,mouse,gamepad        | keyboard  | Devices whose keys and buttons play the paws  |
 | `fps`                     | 1-120                         | 60        | Maximum frame changes per second              |
-| `keypress_duration`       | 10-5000 ms                    | 100       | How long a paw stays down                     |
-| `enable_hand_mapping`     | 0/1                           | 1         | Left keyboard half plays the left paw; 0 picks a random paw |
+| `keypress_duration`       | 10-5000 ms                    | 100       | Minimum time a paw stays down; held keys keep it down |
+| `enable_hand_mapping`     | 0/1                           | 1         | Left keyboard half, left mouse buttons and the gamepad's left side play the left paw; 0 picks a random paw and ignores holds |
 | `idle_frame`              | 0-4                           | 0         | Frame shown while idle                        |
 | `skin_dir`                | absolute or `~/` path         | built-in  | Directory of replacement artwork; see Skins   |
 | `idle_sleep_timeout`      | 0-3600 s                      | 0         | Sleep after this long without input; 0 disables |
@@ -157,7 +160,7 @@ bongocat [OPTIONS]
   --pause, --resume    Show the idle frame and ignore input, or resume
   --reload, --status   Reload or describe the running cat
   --check-config       Strictly validate the configuration
-  --list-devices       List input devices and keyboard settings
+  --list-devices       List input devices and their settings
   --list-monitors      List monitors, sizes and scales
   --doctor             Check configuration, devices and compositor support
   -h, --help           Show help
