@@ -12,6 +12,12 @@ and play.
 
 ![Bongo cat drumming to key presses, sweating through a typing frenzy, then playing the heart, sparkle, surprise and cheer emotes](assets/demo.gif)
 
+<img src="assets/idle.gif" width="360" alt="Idle bongo cat blinking, twitching an ear and yawning, then falling asleep">
+<img src="assets/themes.gif" width="360" alt="Bongo cat recolored live in five palettes: default, Tokyo Night, Gruvbox, Nord and Catppuccin">
+
+<sub>Left: blinks, ear twitches and yawns while idle, then sleep. Right: one
+config reload per palette.</sub>
+
 </div>
 
 ## Features
