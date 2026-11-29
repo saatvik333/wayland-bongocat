@@ -1,7 +1,7 @@
 #ifndef BONGOCAT_H
 #define BONGOCAT_H
 
-#define BONGOCAT_VERSION "2.1.1"
+#define BONGOCAT_VERSION "2.2.0"
 
 #define MAX_OUTPUTS 8  // Monitors tracked at once
 

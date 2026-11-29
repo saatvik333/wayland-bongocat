@@ -5,7 +5,7 @@
 }:
 stdenv.mkDerivation (finalAttrs: {
   pname = "wayland-bongocat";
-  version = "2.1.1";
+  version = "2.2.0";
   src = ../.;
 
   # Protocol bindings are pre-generated and committed to git, so

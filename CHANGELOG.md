@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-11-29
+
 ### Added
 
 - **Colors** - `overlay_color` sets the bar color, and `cat_color`,
