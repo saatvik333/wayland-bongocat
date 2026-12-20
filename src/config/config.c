@@ -597,23 +597,37 @@ appearance_t config_appearance(const config_t *config, const char *monitor) {
   return look;
 }
 
+// The per-user locations, most preferred first. Each writes its candidate to
+// path and returns false when its variable is unset, empty or too long.
+static bool xdg_config_path(char *path, size_t size) {
+  const char *xdg = getenv("XDG_CONFIG_HOME");
+  return xdg && *xdg &&
+         snprintf(path, size, "%s/bongocat/bongocat.conf", xdg) < (int)size;
+}
+
+static bool home_config_path(char *path, size_t size) {
+  const char *home = getenv("HOME");
+  return home && *home &&
+         snprintf(path, size, "%s/.config/bongocat/bongocat.conf", home) <
+             (int)size;
+}
+
+char *config_default_path(void) {
+  char path[PATH_MAX];
+  if (xdg_config_path(path, sizeof(path)) ||
+      home_config_path(path, sizeof(path))) {
+    return strdup(path);
+  }
+  return NULL;
+}
+
 char *config_resolve_path(const char *explicit_path) {
   if (explicit_path) {
     return strdup(explicit_path);
   }
   char path[PATH_MAX];
-  const char *xdg = getenv("XDG_CONFIG_HOME");
-  const char *home = getenv("HOME");
-  if (xdg && *xdg &&
-      snprintf(path, sizeof(path), "%s/bongocat/bongocat.conf", xdg) <
-          (int)sizeof(path) &&
-      access(path, R_OK) == 0) {
-    return strdup(path);
-  }
-  if (home && *home &&
-      snprintf(path, sizeof(path), "%s/.config/bongocat/bongocat.conf", home) <
-          (int)sizeof(path) &&
-      access(path, R_OK) == 0) {
+  if ((xdg_config_path(path, sizeof(path)) && access(path, R_OK) == 0) ||
+      (home_config_path(path, sizeof(path)) && access(path, R_OK) == 0)) {
     return strdup(path);
   }
   if (access("bongocat.conf", R_OK) == 0) {
