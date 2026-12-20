@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Config created after startup** - A cat started without a configuration
+  now picks one up once it is created: `--watch-config` watches where it
+  belongs (`$XDG_CONFIG_HOME/bongocat/bongocat.conf`, else
+  `~/.config/bongocat/bongocat.conf`), and `--reload` looks for it again.
+  Before, both kept the defaults until a restart.
+
 ## [2.2.0] - 2026-11-29
 
 ### Added

@@ -134,14 +134,22 @@ static bongocat_error_t force_monitor(config_t *settings) {
 }
 
 static int reload(void) {
+  // Running on defaults: a configuration may have been created since. It is
+  // adopted only once it loads.
+  char *found = config_path ? NULL : config_resolve_path(NULL);
   config_t next;
-  if (config_load(&next, config_path, true) != BONGOCAT_SUCCESS ||
+  if (config_load(&next, config_path ? config_path : found, true) !=
+          BONGOCAT_SUCCESS ||
       force_monitor(&next) != BONGOCAT_SUCCESS ||
       animation_load_skin(next.skin_dir) != BONGOCAT_SUCCESS) {
     config_free(&next);
+    free(found);
     bongocat_log_set_debug(config.enable_debug);
     bongocat_log_warning("Reload rejected; keeping current configuration");
     return 1;
+  }
+  if (found) {
+    config_path = found;
   }
   bool input_changed =
       !same_strings(next.keyboard_devices, next.num_keyboard_devices,
@@ -399,10 +407,19 @@ static bool start_application(bool watch, bool toggle) {
     bongocat_log_error("Cannot set up signals and timers: %s", strerror(errno));
     return false;
   }
-  if (watch && !config_path) {
-    bongocat_log_info("No configuration file to watch");
-  } else if (watch && !config_watcher_init(&watcher, config_path)) {
-    bongocat_log_warning("Cannot watch %s; use --reload", config_path);
+  if (watch) {
+    // Without a configuration, watch where a new one belongs: the watcher
+    // waits for a missing file or directory to appear.
+    char *fallback = config_path ? NULL : config_default_path();
+    const char *path = config_path ? config_path : fallback;
+    if (!path) {
+      bongocat_log_info("No configuration file to watch");
+    } else if (!config_watcher_init(&watcher, path)) {
+      bongocat_log_warning("Cannot watch %s; use --reload", path);
+    } else if (fallback) {
+      bongocat_log_info("No configuration yet; watching %s", path);
+    }
+    free(fallback);
   }
   if (animation_init() != BONGOCAT_SUCCESS) {
     return false;
