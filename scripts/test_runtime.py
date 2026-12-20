@@ -271,6 +271,30 @@ with tempfile.TemporaryDirectory(prefix="bongocat-integration-") as directory:
         subprocess.run([binary, "--toggle"], env=env, check=True, timeout=3)
         assert app.wait(timeout=3) == 0
 
+        # Started without a configuration, the cat picks up one created
+        # later: -w watches where it belongs, even before its directory
+        # exists, and --reload looks for it again.
+        home = root / "home"
+        home.mkdir()
+        bare = dict(env, HOME=str(home))
+        bare.pop("XDG_CONFIG_HOME", None)
+        created = home / ".config" / "bongocat" / "bongocat.conf"
+        for watch in (True, False):
+            app = subprocess.Popen([binary, *(["-w"] if watch else [])],
+                                   env=bare, cwd=home, stdout=app_log,
+                                   stderr=app_log)
+            wait_for(lambda: (root / "bongocat.sock").exists())
+            assert status()["config"] is None
+            created.parent.mkdir(parents=True, exist_ok=True)
+            created.write_text("monitor=TEST-1\n"
+                               "keyboard_device=/dev/input/event-missing\n")
+            if not watch:
+                command("reload")
+            wait_for(lambda: status()["config"] == str(created))
+            app.send_signal(signal.SIGTERM)
+            assert app.wait(timeout=3) == 0
+            shutil.rmtree(home / ".config")
+
         text = compositor_text()
         assert "overlay TEST-1" in text and "overlay TEST-2" in text
         assert "phase 4" in text and "commit TEST-1" in text
@@ -280,7 +304,8 @@ with tempfile.TemporaryDirectory(prefix="bongocat-integration-") as directory:
         assert "visible TEST-1 0" in text and "visible TEST-1 1" in text
         assert text.count("overlay TEST-2") >= 2  # Replugged
         print("Runtime controls, helper restart, idle wakeups, signals, "
-              "reloads, output lifecycle and buffer tests passed.")
+              "reloads, late configs, output lifecycle and buffer tests "
+              "passed.")
     finally:
         if app and app.poll() is None:
             app.terminate()

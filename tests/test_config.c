@@ -3,8 +3,10 @@
 #include "core/bongocat.h"
 #include "test_helpers.h"
 
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static char path[] = "/tmp/bongocat-config-XXXXXX";
@@ -186,6 +188,48 @@ static void test_skin_dir(void) {
   config_free(&config);
 }
 
+static void test_default_path(void) {
+  setenv("HOME", "/home/test", 1);
+  setenv("XDG_CONFIG_HOME", "/xdg", 1);
+  char *found = config_default_path();
+  TEST_ASSERT(found && strcmp(found, "/xdg/bongocat/bongocat.conf") == 0);
+  free(found);
+  setenv("XDG_CONFIG_HOME", "", 1);
+  found = config_default_path();
+  TEST_ASSERT(found &&
+              strcmp(found, "/home/test/.config/bongocat/bongocat.conf") == 0);
+  free(found);
+  unsetenv("XDG_CONFIG_HOME");
+  unsetenv("HOME");
+  TEST_ASSERT(!config_default_path());
+}
+
+// The default path is preferred, but an existing file in the other per-user
+// location is still found.
+static void test_resolve_path(void) {
+  char root[] = "/tmp/bongocat-home-XXXXXX";
+  TEST_ASSERT(mkdtemp(root));
+  char dir[PATH_MAX];
+  char file[PATH_MAX];
+  snprintf(dir, sizeof(dir), "%s/.config", root);
+  TEST_ASSERT(mkdir(dir, 0700) == 0);
+  snprintf(dir, sizeof(dir), "%s/.config/bongocat", root);
+  TEST_ASSERT(mkdir(dir, 0700) == 0);
+  snprintf(file, sizeof(file), "%s/.config/bongocat/bongocat.conf", root);
+  setenv("HOME", root, 1);
+  setenv("XDG_CONFIG_HOME", "/nonexistent-bongocat-xdg", 1);
+  TEST_ASSERT(!config_resolve_path(NULL));
+  write_file(file, "fps=30\n");
+  char *found = config_resolve_path(NULL);
+  TEST_ASSERT(found && strcmp(found, file) == 0);
+  free(found);
+  unlink(file);
+  rmdir(dir);
+  snprintf(dir, sizeof(dir), "%s/.config", root);
+  rmdir(dir);
+  rmdir(root);
+}
+
 static void test_monitor_sections(void) {
   config_t config = load("cat_height=40\n"
                          "[monitor:A]\n"
@@ -233,6 +277,8 @@ int main(void) {
   test_invalid_lines();
   test_obsolete_keys();
   test_skin_dir();
+  test_default_path();
+  test_resolve_path();
   test_monitor_sections();
   unlink(path);
   return 0;
