@@ -94,5 +94,9 @@ appearance_t config_appearance(const config_t *config, const char *monitor);
 // ~/.config/bongocat/bongocat.conf or ./bongocat.conf. NULL when none exists.
 // The caller frees the result.
 char *config_resolve_path(const char *explicit_path);
+// Where a new configuration belongs: $XDG_CONFIG_HOME/bongocat/bongocat.conf,
+// else ~/.config/bongocat/bongocat.conf, whether or not it exists. NULL when
+// neither variable is usable. The caller frees the result.
+char *config_default_path(void);
 
 #endif  // CONFIG_H
